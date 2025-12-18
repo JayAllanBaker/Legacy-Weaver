@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { llmService } from "./llm-service";
@@ -6,8 +6,29 @@ import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
 import session from "express-session";
 import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
 import { insertUserSchema, insertProfileSchema, insertLLMSettingsSchema, insertRecordingSchema, insertMediaSchema, insertFamilyMemberSchema, insertCommentSchema } from "@shared/schema";
 import { z } from "zod";
+
+const JWT_SECRET = process.env.JWT_SECRET || (() => {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("JWT_SECRET environment variable must be set in production");
+  }
+  return "legacy-jwt-dev-secret-for-development-only";
+})();
+const JWT_EXPIRES_IN = "7d";
+
+function generateToken(userId: string): string {
+  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+}
+
+function verifyToken(token: string): { userId: string } | null {
+  try {
+    return jwt.verify(token, JWT_SECRET) as { userId: string };
+  } catch {
+    return null;
+  }
+}
 
 export async function registerRoutes(
   httpServer: Server,
@@ -66,18 +87,36 @@ export async function registerRoutes(
     }
   });
 
-  // Middleware to check authentication
-  const requireAuth = (req: any, res: any, next: any) => {
+  // Middleware to check authentication (supports both session and JWT)
+  const requireAuth = async (req: any, res: any, next: any) => {
+    // First check session auth (for web)
     if (req.isAuthenticated()) {
       return next();
     }
+    
+    // Then check JWT auth (for mobile)
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      const token = authHeader.substring(7);
+      const decoded = verifyToken(token);
+      
+      if (decoded) {
+        const user = await storage.getUser(decoded.userId);
+        if (user) {
+          req.user = user;
+          return next();
+        }
+      }
+    }
+    
     res.status(401).json({ error: "Not authenticated" });
   };
 
-  // Auth routes
+  // Auth routes (support both web session and mobile JWT)
   app.post("/api/auth/signup", async (req, res) => {
     try {
       const { email, password } = insertUserSchema.parse(req.body);
+      const isMobile = req.headers["x-client-type"] === "mobile";
 
       const existingUser = await storage.getUserByEmail(email);
       if (existingUser) {
@@ -87,12 +126,23 @@ export async function registerRoutes(
       const hashedPassword = await bcrypt.hash(password, 10);
       const user = await storage.createUser({ email, password: hashedPassword });
 
-      req.login(user, (err) => {
-        if (err) {
-          return res.status(500).json({ error: "Login failed after signup" });
-        }
-        res.json({ user: { id: user.id, email: user.email } });
-      });
+      if (isMobile) {
+        // For mobile: return JWT token
+        const token = generateToken(user.id);
+        res.json({ 
+          user: { id: user.id, email: user.email },
+          token,
+          expiresIn: JWT_EXPIRES_IN
+        });
+      } else {
+        // For web: create session
+        req.login(user, (err) => {
+          if (err) {
+            return res.status(500).json({ error: "Login failed after signup" });
+          }
+          res.json({ user: { id: user.id, email: user.email } });
+        });
+      }
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ error: error.errors });
@@ -101,7 +151,9 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/auth/login", (req, res, next) => {
+  app.post("/api/auth/login", async (req, res, next) => {
+    const isMobile = req.headers["x-client-type"] === "mobile";
+    
     passport.authenticate("local", (err: any, user: any, info: any) => {
       if (err) {
         return res.status(500).json({ error: "Login failed" });
@@ -109,12 +161,24 @@ export async function registerRoutes(
       if (!user) {
         return res.status(401).json({ error: info?.message || "Invalid credentials" });
       }
-      req.login(user, (loginErr) => {
-        if (loginErr) {
-          return res.status(500).json({ error: "Login failed" });
-        }
-        res.json({ user: { id: user.id, email: user.email } });
-      });
+      
+      if (isMobile) {
+        // For mobile: return JWT token
+        const token = generateToken(user.id);
+        res.json({ 
+          user: { id: user.id, email: user.email },
+          token,
+          expiresIn: JWT_EXPIRES_IN
+        });
+      } else {
+        // For web: create session
+        req.login(user, (loginErr) => {
+          if (loginErr) {
+            return res.status(500).json({ error: "Login failed" });
+          }
+          res.json({ user: { id: user.id, email: user.email } });
+        });
+      }
     })(req, res, next);
   });
 
@@ -122,6 +186,13 @@ export async function registerRoutes(
     req.logout(() => {
       res.json({ success: true });
     });
+  });
+  
+  // Token refresh endpoint for mobile
+  app.post("/api/auth/refresh", requireAuth, async (req, res) => {
+    const user = req.user as any;
+    const token = generateToken(user.id);
+    res.json({ token, expiresIn: JWT_EXPIRES_IN });
   });
 
   app.get("/api/auth/me", requireAuth, (req, res) => {
