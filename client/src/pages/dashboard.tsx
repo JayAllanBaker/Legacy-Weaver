@@ -5,6 +5,8 @@ import { Progress } from "@/components/ui/progress";
 import { CheckCircle2, Circle, Lock, ArrowRight, BookOpen, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+import { ShareDialog } from "@/components/share-dialog";
+
 export default function Dashboard() {
   // Mock progress state - default to Week 1 for new users
   const currentWeek = 1;
@@ -21,6 +23,7 @@ export default function Dashboard() {
             </div>
           </Link>
           <div className="flex items-center gap-4 text-sm text-muted-foreground font-serif">
+            <ShareDialog />
             <Link href="/settings">
               <Button variant="ghost" size="icon" className="text-muted-foreground">
                 <Settings className="h-4 w-4" />
