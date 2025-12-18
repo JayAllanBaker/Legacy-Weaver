@@ -1,16 +1,359 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import passport from "passport";
+import { Strategy as LocalStrategy } from "passport-local";
+import session from "express-session";
+import bcrypt from "bcrypt";
+import { insertUserSchema, insertProfileSchema, insertLLMSettingsSchema, insertRecordingSchema, insertMediaSchema, insertFamilyMemberSchema, insertCommentSchema } from "@shared/schema";
+import { z } from "zod";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  // Session configuration
+  app.use(
+    session({
+      secret: process.env.SESSION_SECRET || "legacy-app-secret-key-change-in-production",
+      resave: false,
+      saveUninitialized: false,
+      cookie: {
+        secure: process.env.NODE_ENV === "production",
+        maxAge: 1000 * 60 * 60 * 24 * 7, // 1 week
+      },
+    })
+  );
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  // Passport configuration
+  app.use(passport.initialize());
+  app.use(passport.session());
+
+  passport.use(
+    new LocalStrategy(
+      { usernameField: "email" },
+      async (email, password, done) => {
+        try {
+          const user = await storage.getUserByEmail(email);
+          if (!user) {
+            return done(null, false, { message: "Invalid email or password" });
+          }
+
+          const isValid = await bcrypt.compare(password, user.password);
+          if (!isValid) {
+            return done(null, false, { message: "Invalid email or password" });
+          }
+
+          return done(null, user);
+        } catch (error) {
+          return done(error);
+        }
+      }
+    )
+  );
+
+  passport.serializeUser((user: any, done) => {
+    done(null, user.id);
+  });
+
+  passport.deserializeUser(async (id: string, done) => {
+    try {
+      const user = await storage.getUser(id);
+      done(null, user);
+    } catch (error) {
+      done(error);
+    }
+  });
+
+  // Middleware to check authentication
+  const requireAuth = (req: any, res: any, next: any) => {
+    if (req.isAuthenticated()) {
+      return next();
+    }
+    res.status(401).json({ error: "Not authenticated" });
+  };
+
+  // Auth routes
+  app.post("/api/auth/signup", async (req, res) => {
+    try {
+      const { email, password } = insertUserSchema.parse(req.body);
+
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(400).json({ error: "Email already registered" });
+      }
+
+      const hashedPassword = await bcrypt.hash(password, 10);
+      const user = await storage.createUser({ email, password: hashedPassword });
+
+      req.login(user, (err) => {
+        if (err) {
+          return res.status(500).json({ error: "Login failed after signup" });
+        }
+        res.json({ user: { id: user.id, email: user.email } });
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      res.status(500).json({ error: "Signup failed" });
+    }
+  });
+
+  app.post("/api/auth/login", (req, res, next) => {
+    passport.authenticate("local", (err: any, user: any, info: any) => {
+      if (err) {
+        return res.status(500).json({ error: "Login failed" });
+      }
+      if (!user) {
+        return res.status(401).json({ error: info?.message || "Invalid credentials" });
+      }
+      req.login(user, (loginErr) => {
+        if (loginErr) {
+          return res.status(500).json({ error: "Login failed" });
+        }
+        res.json({ user: { id: user.id, email: user.email } });
+      });
+    })(req, res, next);
+  });
+
+  app.post("/api/auth/logout", (req, res) => {
+    req.logout(() => {
+      res.json({ success: true });
+    });
+  });
+
+  app.get("/api/auth/me", requireAuth, (req, res) => {
+    const user = req.user as any;
+    res.json({ user: { id: user.id, email: user.email } });
+  });
+
+  // Profile routes
+  app.get("/api/profile", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const profile = await storage.getProfile(user.id);
+      res.json(profile || null);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch profile" });
+    }
+  });
+
+  app.post("/api/profile", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const profileData = insertProfileSchema.parse({ ...req.body, userId: user.id });
+      const profile = await storage.createProfile(profileData);
+      res.json(profile);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create profile" });
+    }
+  });
+
+  app.put("/api/profile", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const profile = await storage.updateProfile(user.id, req.body);
+      res.json(profile);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update profile" });
+    }
+  });
+
+  // LLM Settings routes
+  app.get("/api/llm-settings", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const settings = await storage.getLLMSettings(user.id);
+      res.json(settings || null);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch LLM settings" });
+    }
+  });
+
+  app.post("/api/llm-settings", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const settingsData = insertLLMSettingsSchema.parse({ ...req.body, userId: user.id });
+      const settings = await storage.upsertLLMSettings(settingsData);
+      res.json(settings);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      res.status(500).json({ error: "Failed to save LLM settings" });
+    }
+  });
+
+  // Week Progress routes
+  app.get("/api/week-progress", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const progress = await storage.getWeekProgress(user.id);
+      res.json(progress);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch week progress" });
+    }
+  });
+
+  app.put("/api/week-progress/:weekId", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const weekId = parseInt(req.params.weekId);
+      const { isCompleted } = req.body;
+      const progress = await storage.updateWeekProgress(user.id, weekId, isCompleted);
+      res.json(progress);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update week progress" });
+    }
+  });
+
+  // Recording routes
+  app.get("/api/recordings/:weekId", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const weekId = parseInt(req.params.weekId);
+      const recordings = await storage.getRecordingsByWeek(user.id, weekId);
+      res.json(recordings);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch recordings" });
+    }
+  });
+
+  app.post("/api/recordings", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const recordingData = insertRecordingSchema.parse({ ...req.body, userId: user.id });
+      const recording = await storage.createRecording(recordingData);
+      res.json(recording);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create recording" });
+    }
+  });
+
+  app.put("/api/recordings/:id", requireAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const recording = await storage.updateRecording(id, req.body);
+      res.json(recording);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update recording" });
+    }
+  });
+
+  // Media routes
+  app.get("/api/media/:weekId", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const weekId = parseInt(req.params.weekId);
+      const media = await storage.getMediaByWeek(user.id, weekId);
+      res.json(media);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch media" });
+    }
+  });
+
+  app.post("/api/media", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const mediaData = insertMediaSchema.parse({ ...req.body, userId: user.id });
+      const media = await storage.createMedia(mediaData);
+      res.json(media);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create media" });
+    }
+  });
+
+  // Family Member routes
+  app.get("/api/family-members", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const members = await storage.getFamilyMembers(user.id);
+      res.json(members);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch family members" });
+    }
+  });
+
+  app.post("/api/family-members", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const memberData = insertFamilyMemberSchema.parse({ ...req.body, legacyOwnerId: user.id });
+      const member = await storage.createFamilyMember(memberData);
+      res.json(member);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      res.status(500).json({ error: "Failed to invite family member" });
+    }
+  });
+
+  app.put("/api/family-members/:id", requireAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const { status } = req.body;
+      const member = await storage.updateFamilyMemberStatus(id, status);
+      res.json(member);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update family member" });
+    }
+  });
+
+  app.delete("/api/family-members/:id", requireAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteFamilyMember(id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete family member" });
+    }
+  });
+
+  // Comment routes
+  app.get("/api/comments/:chapterId", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const chapterId = parseInt(req.params.chapterId);
+      const comments = await storage.getCommentsByChapter(user.id, chapterId);
+      res.json(comments);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch comments" });
+    }
+  });
+
+  app.post("/api/comments", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const commentData = insertCommentSchema.parse({ ...req.body, authorId: user.id });
+      const comment = await storage.createComment(commentData);
+      res.json(comment);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create comment" });
+    }
+  });
+
+  app.delete("/api/comments/:id", requireAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteComment(id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete comment" });
+    }
+  });
 
   return httpServer;
 }
