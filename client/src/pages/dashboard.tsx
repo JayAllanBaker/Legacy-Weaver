@@ -6,9 +6,9 @@ import { CheckCircle2, Circle, Lock, ArrowRight, BookOpen, Settings } from "luci
 import { Button } from "@/components/ui/button";
 
 export default function Dashboard() {
-  // Mock progress state
-  const currentWeek = 3;
-  const progress = (currentWeek / 12) * 100;
+  // Mock progress state - default to Week 1 for new users
+  const currentWeek = 1;
+  const progress = ((currentWeek - 1) / 12) * 100;
 
   return (
     <div className="min-h-screen bg-background">
