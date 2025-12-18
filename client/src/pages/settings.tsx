@@ -3,66 +3,354 @@ import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, Save, Key, Cpu, AlertCircle, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Save, Key, Cpu, AlertCircle, CheckCircle2, User, Loader2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "@/hooks/use-toast";
+import { api } from "@/lib/api";
+
+interface Profile {
+  firstName: string;
+  lastName: string;
+  nickname: string;
+  dateOfBirth: string;
+  placeOfBirth: string;
+  spouseName: string;
+  anniversary: string;
+  children: Array<{ name: string; birthDate: string }>;
+  writingGoal: string;
+  focusTopics: string;
+  tone: string;
+}
 
 export default function SettingsPage() {
   const [, setLocation] = useLocation();
   const [provider, setProvider] = useState("openai");
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState("gpt-4o");
-  const [isSaved, setIsSaved] = useState(false);
+  const [customEndpoint, setCustomEndpoint] = useState("");
+  const [autoTranscribe, setAutoTranscribe] = useState(true);
+  const [aiInterviewer, setAiInterviewer] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  
+  const [profile, setProfile] = useState<Profile>({
+    firstName: "",
+    lastName: "",
+    nickname: "",
+    dateOfBirth: "",
+    placeOfBirth: "",
+    spouseName: "",
+    anniversary: "",
+    children: [],
+    writingGoal: "",
+    focusTopics: "",
+    tone: "",
+  });
+  const [isProfileSaving, setIsProfileSaving] = useState(false);
 
-  // Mock loading saved settings
   useEffect(() => {
-    const savedProvider = localStorage.getItem("llm_provider");
-    if (savedProvider) setProvider(savedProvider);
-    
-    // Don't actually load the key for security in this demo, just show placeholder if exists
-    if (localStorage.getItem("llm_api_key")) {
-       setApiKey("sk-****************************");
-    }
+    loadSettings();
   }, []);
 
-  const handleSave = () => {
-    // In a real app, you would validate and maybe test the connection here
-    localStorage.setItem("llm_provider", provider);
-    if (!apiKey.includes("*")) {
-        localStorage.setItem("llm_api_key", apiKey);
+  const loadSettings = async () => {
+    try {
+      const [llmResult, profileResult] = await Promise.all([
+        api.getLLMSettings(),
+        api.getProfile(),
+      ]);
+
+      if (llmResult.data) {
+        setProvider(llmResult.data.provider || "openai");
+        setModel(llmResult.data.model || "gpt-4o");
+        setApiKey(llmResult.data.apiKey ? "sk-****************************" : "");
+        setCustomEndpoint(llmResult.data.customEndpoint || "");
+        setAutoTranscribe(llmResult.data.autoTranscribe ?? true);
+        setAiInterviewer(llmResult.data.aiInterviewer ?? true);
+      }
+
+      if (profileResult.data) {
+        setProfile({
+          firstName: profileResult.data.firstName || "",
+          lastName: profileResult.data.lastName || "",
+          nickname: profileResult.data.nickname || "",
+          dateOfBirth: profileResult.data.dateOfBirth || "",
+          placeOfBirth: profileResult.data.placeOfBirth || "",
+          spouseName: profileResult.data.spouseName || "",
+          anniversary: profileResult.data.anniversary || "",
+          children: profileResult.data.children || [],
+          writingGoal: profileResult.data.writingGoal || "",
+          focusTopics: profileResult.data.focusTopics || "",
+          tone: profileResult.data.tone || "",
+        });
+      }
+    } catch (error) {
+      console.error("Failed to load settings:", error);
+    } finally {
+      setIsLoading(false);
     }
-    localStorage.setItem("llm_model", model);
-    
-    setIsSaved(true);
-    toast({
-      title: "Settings Saved",
-      description: "Your AI preferences have been updated.",
-    });
-    
-    setTimeout(() => setIsSaved(false), 2000);
   };
+
+  const handleSaveAI = async () => {
+    setIsSaving(true);
+    try {
+      const result = await api.saveLLMSettings({
+        provider,
+        model,
+        apiKey: apiKey.includes("*") ? undefined : apiKey,
+        customEndpoint,
+        autoTranscribe,
+        aiInterviewer,
+      });
+
+      if (result.error) {
+        toast({
+          title: "Error",
+          description: result.error,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Settings Saved",
+          description: "Your AI preferences have been updated.",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to save settings",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSaveProfile = async () => {
+    setIsProfileSaving(true);
+    try {
+      const result = await api.updateProfile(profile);
+
+      if (result.error) {
+        toast({
+          title: "Error",
+          description: result.error,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Profile Saved",
+          description: "Your profile has been updated.",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to save profile",
+        variant: "destructive",
+      });
+    } finally {
+      setIsProfileSaving(false);
+    }
+  };
+
+  const updateProfile = (field: keyof Profile, value: any) => {
+    setProfile((prev) => ({ ...prev, [field]: value }));
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background py-8 px-4 flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background py-8 px-4">
       <div className="max-w-3xl mx-auto space-y-6">
         <div className="flex items-center gap-4 mb-6">
           <Link href="/dashboard">
-            <Button variant="ghost" size="icon">
+            <Button variant="ghost" size="icon" data-testid="button-back">
               <ArrowLeft className="h-5 w-5" />
             </Button>
           </Link>
           <h1 className="text-2xl font-display font-bold">Settings</h1>
         </div>
 
-        <Tabs defaultValue="ai" className="w-full">
+        <Tabs defaultValue="profile" className="w-full">
           <TabsList className="grid w-full grid-cols-2 mb-8">
-            <TabsTrigger value="ai">AI & Intelligence</TabsTrigger>
-            <TabsTrigger value="profile">Profile & Account</TabsTrigger>
+            <TabsTrigger value="profile" data-testid="tab-profile">Profile & Account</TabsTrigger>
+            <TabsTrigger value="ai" data-testid="tab-ai">AI & Intelligence</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="profile">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <User className="h-5 w-5 text-primary" />
+                  Your Profile
+                </CardTitle>
+                <CardDescription>Update your personal information and legacy preferences.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="firstName">First Name</Label>
+                    <Input
+                      id="firstName"
+                      value={profile.firstName}
+                      onChange={(e) => updateProfile("firstName", e.target.value)}
+                      placeholder="Your first name"
+                      data-testid="input-firstName"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="lastName">Last Name</Label>
+                    <Input
+                      id="lastName"
+                      value={profile.lastName}
+                      onChange={(e) => updateProfile("lastName", e.target.value)}
+                      placeholder="Your last name"
+                      data-testid="input-lastName"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="nickname">Nickname</Label>
+                    <Input
+                      id="nickname"
+                      value={profile.nickname}
+                      onChange={(e) => updateProfile("nickname", e.target.value)}
+                      placeholder="e.g., Dad, Pop-pop, Grandma"
+                      data-testid="input-nickname"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="dateOfBirth">Date of Birth</Label>
+                    <Input
+                      id="dateOfBirth"
+                      type="date"
+                      value={profile.dateOfBirth}
+                      onChange={(e) => updateProfile("dateOfBirth", e.target.value)}
+                      data-testid="input-dateOfBirth"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="placeOfBirth">Place of Birth</Label>
+                  <Input
+                    id="placeOfBirth"
+                    value={profile.placeOfBirth}
+                    onChange={(e) => updateProfile("placeOfBirth", e.target.value)}
+                    placeholder="City, State, Country"
+                    data-testid="input-placeOfBirth"
+                  />
+                </div>
+
+                <div className="border-t pt-6">
+                  <h4 className="font-semibold mb-4">Family Information</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="spouseName">Spouse/Partner Name</Label>
+                      <Input
+                        id="spouseName"
+                        value={profile.spouseName}
+                        onChange={(e) => updateProfile("spouseName", e.target.value)}
+                        placeholder="Their name"
+                        data-testid="input-spouseName"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="anniversary">Anniversary</Label>
+                      <Input
+                        id="anniversary"
+                        type="date"
+                        value={profile.anniversary}
+                        onChange={(e) => updateProfile("anniversary", e.target.value)}
+                        data-testid="input-anniversary"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="border-t pt-6">
+                  <h4 className="font-semibold mb-4">Legacy Preferences</h4>
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="writingGoal">Why are you writing this?</Label>
+                      <Select 
+                        value={profile.writingGoal} 
+                        onValueChange={(v) => updateProfile("writingGoal", v)}
+                      >
+                        <SelectTrigger data-testid="select-writingGoal">
+                          <SelectValue placeholder="Select your goal" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="To share family history">To share family history</SelectItem>
+                          <SelectItem value="To pass down wisdom">To pass down wisdom</SelectItem>
+                          <SelectItem value="To process my life">To process my life</SelectItem>
+                          <SelectItem value="Just for fun">Just for fun</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="tone">Preferred Tone</Label>
+                      <Select 
+                        value={profile.tone} 
+                        onValueChange={(v) => updateProfile("tone", v)}
+                      >
+                        <SelectTrigger data-testid="select-tone">
+                          <SelectValue placeholder="Select preferred tone" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Warm & Reflective">Warm & Reflective</SelectItem>
+                          <SelectItem value="Humorous & Light">Humorous & Light</SelectItem>
+                          <SelectItem value="Formal & Factual">Formal & Factual</SelectItem>
+                          <SelectItem value="Storytelling & Vivid">Storytelling & Vivid</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="focusTopics">Topics to Focus On</Label>
+                      <Textarea
+                        id="focusTopics"
+                        value={profile.focusTopics}
+                        onChange={(e) => updateProfile("focusTopics", e.target.value)}
+                        placeholder="e.g., My military service, growing up on a farm, raising my children..."
+                        className="min-h-[80px]"
+                        data-testid="input-focusTopics"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+              <CardFooter className="flex justify-end border-t p-6">
+                <Button 
+                  onClick={handleSaveProfile} 
+                  className="gap-2" 
+                  disabled={isProfileSaving}
+                  data-testid="button-save-profile"
+                >
+                  {isProfileSaving ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  {isProfileSaving ? "Saving..." : "Save Profile"}
+                </Button>
+              </CardFooter>
+            </Card>
+          </TabsContent>
 
           <TabsContent value="ai">
             <Card>
@@ -80,7 +368,7 @@ export default function SettingsPage() {
                   <AlertCircle className="h-4 w-4 text-primary" />
                   <AlertTitle className="text-primary font-bold">Privacy Note</AlertTitle>
                   <AlertDescription className="text-muted-foreground text-xs mt-1">
-                    Your API keys are stored locally in your browser. We recommend using a dedicated API key with usage limits.
+                    Your API keys are encrypted and stored securely. We recommend using a dedicated API key with usage limits.
                   </AlertDescription>
                 </Alert>
 
@@ -88,7 +376,7 @@ export default function SettingsPage() {
                   <div className="space-y-2">
                     <Label>AI Provider</Label>
                     <Select value={provider} onValueChange={setProvider}>
-                      <SelectTrigger>
+                      <SelectTrigger data-testid="select-provider">
                         <SelectValue placeholder="Select a provider" />
                       </SelectTrigger>
                       <SelectContent>
@@ -102,7 +390,7 @@ export default function SettingsPage() {
                   <div className="space-y-2">
                     <Label>Model</Label>
                     <Select value={model} onValueChange={setModel}>
-                      <SelectTrigger>
+                      <SelectTrigger data-testid="select-model">
                         <SelectValue placeholder="Select a model" />
                       </SelectTrigger>
                       <SelectContent>
@@ -132,7 +420,12 @@ export default function SettingsPage() {
                   {provider === "custom" && (
                     <div className="space-y-2">
                       <Label>API Endpoint</Label>
-                      <Input placeholder="http://localhost:11434/v1" />
+                      <Input 
+                        placeholder="http://localhost:11434/v1" 
+                        value={customEndpoint}
+                        onChange={(e) => setCustomEndpoint(e.target.value)}
+                        data-testid="input-customEndpoint"
+                      />
                       <p className="text-xs text-muted-foreground">The base URL for your compatible API.</p>
                     </div>
                   )}
@@ -152,6 +445,7 @@ export default function SettingsPage() {
                         onChange={(e) => setApiKey(e.target.value)}
                         className="pl-9 font-mono" 
                         placeholder={provider === "custom" ? "Optional for local models" : "Enter your API Key"}
+                        data-testid="input-apiKey"
                       />
                     </div>
                   </div>
@@ -161,7 +455,11 @@ export default function SettingsPage() {
                        <Label>Auto-Transcribe</Label>
                        <p className="text-xs text-muted-foreground">Automatically transcribe audio after recording.</p>
                      </div>
-                     <Switch defaultChecked />
+                     <Switch 
+                       checked={autoTranscribe} 
+                       onCheckedChange={setAutoTranscribe}
+                       data-testid="switch-autoTranscribe"
+                     />
                   </div>
                   
                   <div className="flex items-center justify-between">
@@ -169,33 +467,29 @@ export default function SettingsPage() {
                        <Label>AI Interviewer</Label>
                        <p className="text-xs text-muted-foreground">Allow AI to ask follow-up questions.</p>
                      </div>
-                     <Switch defaultChecked />
+                     <Switch 
+                       checked={aiInterviewer} 
+                       onCheckedChange={setAiInterviewer}
+                       data-testid="switch-aiInterviewer"
+                     />
                   </div>
                 </div>
               </CardContent>
               <CardFooter className="flex justify-end border-t p-6">
-                <Button onClick={handleSave} className="gap-2" disabled={isSaved}>
-                  {isSaved ? <CheckCircle2 className="h-4 w-4" /> : <Save className="h-4 w-4" />}
-                  {isSaved ? "Saved" : "Save Changes"}
+                <Button 
+                  onClick={handleSaveAI} 
+                  className="gap-2" 
+                  disabled={isSaving}
+                  data-testid="button-save-ai"
+                >
+                  {isSaving ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  {isSaving ? "Saving..." : "Save Changes"}
                 </Button>
               </CardFooter>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="profile">
-            <Card>
-              <CardHeader>
-                <CardTitle>Profile Settings</CardTitle>
-                <CardDescription>Manage your personal information and preferences.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                 <div className="flex flex-col items-center justify-center py-8 text-muted-foreground space-y-4">
-                   <p>Go to the setup wizard to update your legacy profile.</p>
-                   <Link href="/setup">
-                     <Button variant="outline">Open Profile Setup</Button>
-                   </Link>
-                 </div>
-              </CardContent>
             </Card>
           </TabsContent>
         </Tabs>
