@@ -1,0 +1,239 @@
+import type { LLMSettings } from "@shared/schema";
+
+interface TranscriptionResult {
+  text: string;
+  error?: string;
+}
+
+interface FollowUpResult {
+  question: string;
+  error?: string;
+}
+
+export class LLMService {
+  async transcribe(
+    audioData: string | ArrayBuffer,
+    settings: LLMSettings
+  ): Promise<TranscriptionResult> {
+    try {
+      if (settings.provider === "openai") {
+        return await this.transcribeWithOpenAI(audioData, settings);
+      } else if (settings.provider === "anthropic") {
+        return { 
+          text: "", 
+          error: "Anthropic doesn't support audio transcription. Please use OpenAI or a custom endpoint." 
+        };
+      } else if (settings.provider === "custom" && settings.customEndpoint) {
+        return await this.transcribeWithCustom(audioData, settings);
+      }
+      
+      return { text: "", error: "Invalid LLM provider configuration" };
+    } catch (error: any) {
+      return { text: "", error: error.message || "Transcription failed" };
+    }
+  }
+
+  async generateFollowUpQuestion(
+    prompt: string,
+    transcription: string,
+    context: {
+      userName: string;
+      spouseName?: string;
+      children?: Array<{ name: string }>;
+      weekTheme: string;
+    },
+    settings: LLMSettings
+  ): Promise<FollowUpResult> {
+    try {
+      const systemPrompt = `You are a compassionate AI interviewer helping ${context.userName} record their life story. You're exploring the theme of "${context.weekTheme}". 
+      
+${context.spouseName ? `Their spouse/partner is ${context.spouseName}.` : ""}
+${context.children && context.children.length > 0 ? `Their children are: ${context.children.map(c => c.name).join(", ")}.` : ""}
+
+Based on their response to the prompt: "${prompt}", ask ONE thoughtful follow-up question that:
+1. Goes deeper into their story
+2. Explores emotions or details they haven't shared
+3. Helps them reflect more deeply
+4. Feels conversational and empathetic
+5. References specific details they mentioned
+
+Keep the question under 25 words. Be warm and curious, not interrogative.`;
+
+      if (settings.provider === "openai") {
+        return await this.generateWithOpenAI(systemPrompt, transcription, settings);
+      } else if (settings.provider === "anthropic") {
+        return await this.generateWithAnthropic(systemPrompt, transcription, settings);
+      } else if (settings.provider === "custom" && settings.customEndpoint) {
+        return await this.generateWithCustom(systemPrompt, transcription, settings);
+      }
+
+      return { question: "", error: "Invalid LLM provider configuration" };
+    } catch (error: any) {
+      return { question: "", error: error.message || "Failed to generate follow-up question" };
+    }
+  }
+
+  private async transcribeWithOpenAI(
+    audioData: string | ArrayBuffer,
+    settings: LLMSettings
+  ): Promise<TranscriptionResult> {
+    if (!settings.apiKey) {
+      return { text: "", error: "OpenAI API key not configured" };
+    }
+
+    const formData = new FormData();
+    let audioBlob: Blob;
+    
+    if (audioData instanceof ArrayBuffer) {
+      audioBlob = new Blob([audioData], { type: "audio/webm" });
+    } else {
+      const buffer = Buffer.from(audioData, "base64");
+      audioBlob = new Blob([buffer], { type: "audio/webm" });
+    }
+    
+    formData.append("file", audioBlob, "audio.webm");
+    formData.append("model", "whisper-1");
+
+    const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${settings.apiKey}`,
+      },
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      return { text: "", error: error.error?.message || "OpenAI transcription failed" };
+    }
+
+    const result = await response.json();
+    return { text: result.text };
+  }
+
+  private async transcribeWithCustom(
+    audioData: string | ArrayBuffer,
+    settings: LLMSettings
+  ): Promise<TranscriptionResult> {
+    return { text: "", error: "Custom transcription endpoint not yet implemented. Please use OpenAI for now." };
+  }
+
+  private async generateWithOpenAI(
+    systemPrompt: string,
+    userMessage: string,
+    settings: LLMSettings
+  ): Promise<FollowUpResult> {
+    if (!settings.apiKey) {
+      return { question: "", error: "OpenAI API key not configured" };
+    }
+
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${settings.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: settings.model || "gpt-4o",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userMessage },
+        ],
+        max_tokens: 100,
+        temperature: 0.7,
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      return { question: "", error: error.error?.message || "OpenAI request failed" };
+    }
+
+    const result = await response.json();
+    return { question: result.choices[0]?.message?.content || "" };
+  }
+
+  private async generateWithAnthropic(
+    systemPrompt: string,
+    userMessage: string,
+    settings: LLMSettings
+  ): Promise<FollowUpResult> {
+    if (!settings.apiKey) {
+      return { question: "", error: "Anthropic API key not configured" };
+    }
+
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": settings.apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: settings.model || "claude-3-5-sonnet-20241022",
+        max_tokens: 100,
+        system: systemPrompt,
+        messages: [
+          { role: "user", content: userMessage },
+        ],
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      return { question: "", error: error.error?.message || "Anthropic request failed" };
+    }
+
+    const result = await response.json();
+    return { question: result.content[0]?.text || "" };
+  }
+
+  private async generateWithCustom(
+    systemPrompt: string,
+    userMessage: string,
+    settings: LLMSettings
+  ): Promise<FollowUpResult> {
+    if (!settings.customEndpoint) {
+      return { question: "", error: "Custom endpoint not configured" };
+    }
+
+    try {
+      const response = await fetch(settings.customEndpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(settings.apiKey ? { "Authorization": `Bearer ${settings.apiKey}` } : {}),
+        },
+        body: JSON.stringify({
+          model: settings.model || "default",
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userMessage },
+          ],
+          max_tokens: 100,
+          temperature: 0.7,
+        }),
+      });
+
+      if (!response.ok) {
+        return { question: "", error: `Custom endpoint returned ${response.status}` };
+      }
+
+      const result = await response.json();
+      
+      if (result.choices && result.choices[0]?.message?.content) {
+        return { question: result.choices[0].message.content };
+      } else if (result.content && result.content[0]?.text) {
+        return { question: result.content[0].text };
+      } else if (result.response) {
+        return { question: result.response };
+      }
+
+      return { question: "", error: "Unexpected response format from custom endpoint" };
+    } catch (error: any) {
+      return { question: "", error: error.message || "Custom endpoint request failed" };
+    }
+  }
+}
+
+export const llmService = new LLMService();

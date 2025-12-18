@@ -1,0 +1,164 @@
+type APIResponse<T> = {
+  data?: T;
+  error?: string;
+};
+
+async function apiCall<T>(
+  url: string,
+  options?: RequestInit
+): Promise<APIResponse<T>> {
+  try {
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+      },
+      credentials: "include",
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      return { error: data.error || "Request failed" };
+    }
+
+    return { data };
+  } catch (error) {
+    return { error: "Network error" };
+  }
+}
+
+export const api = {
+  // Auth
+  signup: (email: string, password: string) =>
+    apiCall<{ user: { id: string; email: string } }>("/api/auth/signup", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+
+  login: (email: string, password: string) =>
+    apiCall<{ user: { id: string; email: string } }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+
+  logout: () =>
+    apiCall<{ success: boolean }>("/api/auth/logout", {
+      method: "POST",
+    }),
+
+  me: () =>
+    apiCall<{ user: { id: string; email: string } }>("/api/auth/me"),
+
+  // Profile
+  getProfile: () =>
+    apiCall<any>("/api/profile"),
+
+  createProfile: (data: any) =>
+    apiCall<any>("/api/profile", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateProfile: (data: any) =>
+    apiCall<any>("/api/profile", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  // LLM Settings
+  getLLMSettings: () =>
+    apiCall<any>("/api/llm-settings"),
+
+  saveLLMSettings: (data: any) =>
+    apiCall<any>("/api/llm-settings", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  // Week Progress
+  getWeekProgress: () =>
+    apiCall<any[]>("/api/week-progress"),
+
+  updateWeekProgress: (weekId: number, isCompleted: boolean) =>
+    apiCall<any>(`/api/week-progress/${weekId}`, {
+      method: "PUT",
+      body: JSON.stringify({ isCompleted }),
+    }),
+
+  // Recordings
+  getRecordings: (weekId: number) =>
+    apiCall<any[]>(`/api/recordings/${weekId}`),
+
+  createRecording: (data: any) =>
+    apiCall<any>("/api/recordings", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateRecording: (id: number, data: any) =>
+    apiCall<any>(`/api/recordings/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  // Media
+  getMedia: (weekId: number) =>
+    apiCall<any[]>(`/api/media/${weekId}`),
+
+  createMedia: (data: any) =>
+    apiCall<any>("/api/media", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  // Family Members
+  getFamilyMembers: () =>
+    apiCall<any[]>("/api/family-members"),
+
+  inviteFamilyMember: (data: any) =>
+    apiCall<any>("/api/family-members", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateFamilyMember: (id: number, status: string) =>
+    apiCall<any>(`/api/family-members/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    }),
+
+  deleteFamilyMember: (id: number) =>
+    apiCall<{ success: boolean }>(`/api/family-members/${id}`, {
+      method: "DELETE",
+    }),
+
+  // Comments
+  getComments: (chapterId: number) =>
+    apiCall<any[]>(`/api/comments/${chapterId}`),
+
+  createComment: (data: any) =>
+    apiCall<any>("/api/comments", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  deleteComment: (id: number) =>
+    apiCall<{ success: boolean }>(`/api/comments/${id}`, {
+      method: "DELETE",
+    }),
+
+  // AI/LLM
+  transcribe: (audioData: string) =>
+    apiCall<{ text: string; error?: string }>("/api/ai/transcribe", {
+      method: "POST",
+      body: JSON.stringify({ audioData }),
+    }),
+
+  generateFollowUp: (prompt: string, transcription: string, weekTheme: string) =>
+    apiCall<{ question: string; error?: string }>("/api/ai/follow-up", {
+      method: "POST",
+      body: JSON.stringify({ prompt, transcription, weekTheme }),
+    }),
+};

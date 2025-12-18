@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { llmService } from "./llm-service";
 import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
 import session from "express-session";
@@ -352,6 +353,66 @@ export async function registerRoutes(
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: "Failed to delete comment" });
+    }
+  });
+
+  // AI/LLM routes
+  app.post("/api/ai/transcribe", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const { audioData } = req.body;
+      
+      if (!audioData) {
+        return res.status(400).json({ error: "Audio data is required" });
+      }
+
+      const settings = await storage.getLLMSettings(user.id);
+      
+      if (!settings || !settings.autoTranscribe) {
+        return res.json({ text: "", error: "Auto-transcription is disabled" });
+      }
+
+      const result = await llmService.transcribe(audioData, settings);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ error: "Transcription failed" });
+    }
+  });
+
+  app.post("/api/ai/follow-up", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const { prompt, transcription, weekTheme } = req.body;
+
+      if (!prompt || !transcription || !weekTheme) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      const settings = await storage.getLLMSettings(user.id);
+      
+      if (!settings || !settings.aiInterviewer) {
+        return res.json({ question: "", error: "AI interviewer is disabled" });
+      }
+
+      const profile = await storage.getProfile(user.id);
+      
+      const context = {
+        userName: profile?.firstName || "User",
+        spouseName: profile?.spouseName,
+        children: profile?.children || [],
+        weekTheme,
+      };
+
+      const result = await llmService.generateFollowUpQuestion(
+        prompt,
+        transcription,
+        context,
+        settings
+      );
+      
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to generate follow-up question" });
     }
   });
 

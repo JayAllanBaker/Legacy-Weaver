@@ -7,25 +7,68 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BookOpen, ArrowRight, Loader2 } from "lucide-react";
 import heroImage from "@assets/generated_images/warm_sunlit_library_with_leather_journal.png";
+import { api } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
 
 export default function AuthPage() {
   const [, setLocation] = useLocation();
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
+  const { toast } = useToast();
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
-    // Simulate auth delay
-    setTimeout(() => {
+    setError("");
+
+    const formData = new FormData(e.currentTarget);
+    const email = formData.get("email") as string;
+    const password = formData.get("password") as string;
+
+    const result = await api.login(email, password);
+    
+    if (result.error) {
+      setError(result.error);
       setIsLoading(false);
-      // If logging in, go to dashboard. If registering, go to setup.
-      // For this demo, we'll assume "David" is logging in (dashboard) 
-      // but new users go to setup.
-      // Let's just route to setup for demonstration purposes if it's the registration tab
-      // But since we can't easily detect which tab without state, let's just route to /setup
-      // to show the new flow.
+      toast({
+        title: "Login failed",
+        description: result.error,
+        variant: "destructive",
+      });
+    } else {
+      const profileResult = await api.getProfile();
+      if (profileResult.data && profileResult.data.firstName) {
+        setLocation("/dashboard");
+      } else {
+        setLocation("/setup");
+      }
+      setIsLoading(false);
+    }
+  };
+
+  const handleRegister = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setIsLoading(true);
+    setError("");
+
+    const formData = new FormData(e.currentTarget);
+    const email = formData.get("email") as string;
+    const password = formData.get("password") as string;
+
+    const result = await api.signup(email, password);
+    
+    if (result.error) {
+      setError(result.error);
+      setIsLoading(false);
+      toast({
+        title: "Signup failed",
+        description: result.error,
+        variant: "destructive",
+      });
+    } else {
       setLocation("/setup");
-    }, 1500);
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -52,17 +95,17 @@ export default function AuthPage() {
             <TabsContent value="login">
               <form onSubmit={handleLogin} className="space-y-6">
                 <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" placeholder="dad@example.com" required className="h-11" />
+                  <Label htmlFor="login-email">Email</Label>
+                  <Input id="login-email" name="email" type="email" placeholder="dad@example.com" required className="h-11" data-testid="input-login-email" />
                 </div>
                 <div className="space-y-2">
                   <div className="flex justify-between items-center">
-                    <Label htmlFor="password">Password</Label>
+                    <Label htmlFor="login-password">Password</Label>
                     <Link href="#" className="text-xs text-primary hover:underline">Forgot password?</Link>
                   </div>
-                  <Input id="password" type="password" required className="h-11" />
+                  <Input id="login-password" name="password" type="password" required className="h-11" data-testid="input-login-password" />
                 </div>
-                <Button type="submit" className="w-full h-11 text-base" disabled={isLoading}>
+                <Button type="submit" className="w-full h-11 text-base" disabled={isLoading} data-testid="button-login">
                   {isLoading ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -78,26 +121,16 @@ export default function AuthPage() {
             </TabsContent>
             
             <TabsContent value="register">
-              <form onSubmit={handleLogin} className="space-y-6">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="first-name">First Name</Label>
-                    <Input id="first-name" placeholder="John" required className="h-11" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="last-name">Last Name</Label>
-                    <Input id="last-name" placeholder="Doe" required className="h-11" />
-                  </div>
+              <form onSubmit={handleRegister} className="space-y-6">
+                <div className="space-y-2">
+                  <Label htmlFor="register-email">Email</Label>
+                  <Input id="register-email" name="email" type="email" placeholder="dad@example.com" required className="h-11" data-testid="input-register-email" />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" placeholder="dad@example.com" required className="h-11" />
+                  <Label htmlFor="register-password">Password</Label>
+                  <Input id="register-password" name="password" type="password" required className="h-11" data-testid="input-register-password" />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="password">Password</Label>
-                  <Input id="password" type="password" required className="h-11" />
-                </div>
-                <Button type="submit" className="w-full h-11 text-base" disabled={isLoading}>
+                <Button type="submit" className="w-full h-11 text-base" disabled={isLoading} data-testid="button-register">
                   {isLoading ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
