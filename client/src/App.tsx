@@ -9,6 +9,7 @@ import ProfileSetup from "@/pages/profile-setup";
 import Dashboard from "@/pages/dashboard";
 import Session from "@/pages/session";
 import LegacyView from "@/pages/legacy";
+import SettingsPage from "@/pages/settings";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -20,6 +21,7 @@ function Router() {
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/session/:id" component={Session} />
       <Route path="/legacy" component={LegacyView} />
+      <Route path="/settings" component={SettingsPage} />
       <Route component={NotFound} />
     </Switch>
   );

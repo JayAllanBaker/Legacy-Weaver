@@ -21,7 +21,7 @@ export default function Dashboard() {
             </div>
           </Link>
           <div className="flex items-center gap-4 text-sm text-muted-foreground font-serif">
-            <Link href="/setup">
+            <Link href="/settings">
               <Button variant="ghost" size="icon" className="text-muted-foreground">
                 <Settings className="h-4 w-4" />
               </Button>
