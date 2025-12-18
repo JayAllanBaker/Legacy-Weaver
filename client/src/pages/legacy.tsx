@@ -5,6 +5,7 @@ import heroImage from "@assets/generated_images/warm_sunlit_library_with_leather
 import boysPhoto from "@assets/generated_images/vintage_photo_of_two_boys.png";
 import housePhoto from "@assets/generated_images/vintage_photo_of_yellow_house.png";
 import { weeks } from "@/lib/data";
+import { FamilyComments } from "@/components/family-comments";
 
 export default function LegacyView() {
   return (
@@ -148,6 +149,8 @@ export default function LegacyView() {
           <p className="text-center text-muted-foreground italic font-sans text-sm mt-24">
             End of Chapter 2
           </p>
+
+          <FamilyComments chapterId={2} />
         </div>
 
       </div>
