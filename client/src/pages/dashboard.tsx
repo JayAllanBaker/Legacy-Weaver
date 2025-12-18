@@ -2,7 +2,7 @@ import { Link } from "wouter";
 import { weeks } from "@/lib/data";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { CheckCircle2, Circle, Lock, ArrowRight, BookOpen } from "lucide-react";
+import { CheckCircle2, Circle, Lock, ArrowRight, BookOpen, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export default function Dashboard() {
@@ -21,8 +21,13 @@ export default function Dashboard() {
             </div>
           </Link>
           <div className="flex items-center gap-4 text-sm text-muted-foreground font-serif">
-            <span>Welcome back, Dad</span>
-            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold font-sans">
+            <Link href="/setup">
+              <Button variant="ghost" size="icon" className="text-muted-foreground">
+                <Settings className="h-4 w-4" />
+              </Button>
+            </Link>
+            <span>Welcome back, David</span>
+            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold font-sans border border-primary/20">
               D
             </div>
           </div>

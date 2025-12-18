@@ -18,7 +18,13 @@ export default function AuthPage() {
     // Simulate auth delay
     setTimeout(() => {
       setIsLoading(false);
-      setLocation("/dashboard");
+      // If logging in, go to dashboard. If registering, go to setup.
+      // For this demo, we'll assume "David" is logging in (dashboard) 
+      // but new users go to setup.
+      // Let's just route to setup for demonstration purposes if it's the registration tab
+      // But since we can't easily detect which tab without state, let's just route to /setup
+      // to show the new flow.
+      setLocation("/setup");
     }, 1500);
   };
 
