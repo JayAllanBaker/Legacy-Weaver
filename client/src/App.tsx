@@ -3,14 +3,19 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import LandingPage from "@/pages/landing";
+import Dashboard from "@/pages/dashboard";
+import Session from "@/pages/session";
+import LegacyView from "@/pages/legacy";
 import NotFound from "@/pages/not-found";
 
 function Router() {
   return (
     <Switch>
-      {/* Add pages below */}
-      {/* <Route path="/" component={Home}/> */}
-      {/* Fallback to 404 */}
+      <Route path="/" component={LandingPage} />
+      <Route path="/dashboard" component={Dashboard} />
+      <Route path="/session/:id" component={Session} />
+      <Route path="/legacy" component={LegacyView} />
       <Route component={NotFound} />
     </Switch>
   );
