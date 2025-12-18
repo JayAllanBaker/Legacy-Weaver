@@ -7,6 +7,9 @@ import { Mic, Square, ChevronRight, ChevronLeft, Upload, Save, Play, Pause, Rota
 import { Card } from "@/components/ui/card";
 import { AnimatePresence, motion } from "framer-motion";
 
+import { MediaUploader } from "@/components/media-uploader";
+import { toast } from "@/hooks/use-toast";
+
 export default function Session() {
   const [, params] = useRoute("/session/:id");
   const weekId = parseInt(params?.id || "1");
@@ -20,6 +23,13 @@ export default function Session() {
   const [recordings, setRecordings] = useState<{[key: number]: boolean}>({}); // Track if prompt has recording
   
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleMediaUpload = (files: File[]) => {
+    toast({
+      title: "Memories Saved",
+      description: `Successfully added ${files.length} photos to this chapter.`,
+    });
+  };
 
   // Timer logic
   useEffect(() => {
@@ -203,9 +213,8 @@ export default function Session() {
           </Button>
 
           <div className="flex gap-2">
-            <Button variant="outline" className="gap-2">
-              <Upload className="h-4 w-4" /> Add Photo
-            </Button>
+            <MediaUploader onUploadComplete={handleMediaUpload} />
+            
             {currentPromptIndex === week.prompts.length - 1 ? (
                <Link href="/dashboard">
                  <Button className="gap-2">

@@ -16,7 +16,7 @@ export default function LandingPage() {
           <Link href="/legacy">
             <Button variant="ghost" className="font-serif">View Legacy</Button>
           </Link>
-          <Link href="/dashboard">
+          <Link href="/auth">
             <Button className="font-sans">Sign In</Button>
           </Link>
         </div>
@@ -45,7 +45,7 @@ export default function LandingPage() {
                   A guided journey to capture your memories, wisdom, and voice for the generations to come.
                 </p>
                 <div className="flex gap-4 pt-4">
-                  <Link href="/dashboard">
+                  <Link href="/auth">
                     <Button size="lg" className="h-14 px-8 text-lg gap-2 shadow-lg hover:shadow-xl transition-all">
                       Start Your Journey <ArrowRight className="h-5 w-5" />
                     </Button>
