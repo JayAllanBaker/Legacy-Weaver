@@ -54,6 +54,8 @@ export const llmSettings = pgTable("llm_settings", {
   model: text("model").notNull().default("gpt-4o"),
   apiKey: text("api_key"),
   customEndpoint: text("custom_endpoint"),
+  azureDeploymentName: text("azure_deployment_name"),
+  azureApiVersion: text("azure_api_version").default("2024-12-01-preview"),
   autoTranscribe: boolean("auto_transcribe").notNull().default(true),
   aiInterviewer: boolean("ai_interviewer").notNull().default(true),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),

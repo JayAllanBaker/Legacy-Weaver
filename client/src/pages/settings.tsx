@@ -33,6 +33,8 @@ export default function SettingsPage() {
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState("gpt-4o");
   const [customEndpoint, setCustomEndpoint] = useState("");
+  const [azureDeploymentName, setAzureDeploymentName] = useState("");
+  const [azureApiVersion, setAzureApiVersion] = useState("2024-12-01-preview");
   const [autoTranscribe, setAutoTranscribe] = useState(true);
   const [aiInterviewer, setAiInterviewer] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -67,8 +69,10 @@ export default function SettingsPage() {
       if (llmResult.data) {
         setProvider(llmResult.data.provider || "openai");
         setModel(llmResult.data.model || "gpt-4o");
-        setApiKey(llmResult.data.apiKey ? "sk-****************************" : "");
+        setApiKey(llmResult.data.apiKey ? "****************************" : "");
         setCustomEndpoint(llmResult.data.customEndpoint || "");
+        setAzureDeploymentName(llmResult.data.azureDeploymentName || "");
+        setAzureApiVersion(llmResult.data.azureApiVersion || "2024-12-01-preview");
         setAutoTranscribe(llmResult.data.autoTranscribe ?? true);
         setAiInterviewer(llmResult.data.aiInterviewer ?? true);
       }
@@ -103,6 +107,8 @@ export default function SettingsPage() {
         model,
         apiKey: apiKey.includes("*") ? undefined : apiKey,
         customEndpoint,
+        azureDeploymentName,
+        azureApiVersion,
         autoTranscribe,
         aiInterviewer,
       });
@@ -426,16 +432,40 @@ export default function SettingsPage() {
                   </div>
 
                   {provider === "azure" && (
-                    <div className="space-y-2">
-                      <Label>Azure Resource Endpoint</Label>
-                      <Input 
-                        placeholder="https://your-resource.openai.azure.com" 
-                        value={customEndpoint}
-                        onChange={(e) => setCustomEndpoint(e.target.value)}
-                        data-testid="input-azureEndpoint"
-                      />
-                      <p className="text-xs text-muted-foreground">Your Azure OpenAI resource endpoint (e.g., https://your-resource.openai.azure.com)</p>
-                    </div>
+                    <>
+                      <div className="space-y-2">
+                        <Label>Azure Endpoint</Label>
+                        <Input 
+                          placeholder="https://your-resource.cognitiveservices.azure.com" 
+                          value={customEndpoint}
+                          onChange={(e) => setCustomEndpoint(e.target.value)}
+                          data-testid="input-azureEndpoint"
+                        />
+                        <p className="text-xs text-muted-foreground">Your Azure OpenAI endpoint (e.g., https://jayba-mesu389q-eastus2.cognitiveservices.azure.com)</p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Deployment Name</Label>
+                        <Input 
+                          placeholder="gpt-4o" 
+                          value={azureDeploymentName}
+                          onChange={(e) => setAzureDeploymentName(e.target.value)}
+                          data-testid="input-azureDeployment"
+                        />
+                        <p className="text-xs text-muted-foreground">The name of your Azure OpenAI deployment</p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>API Version</Label>
+                        <Input 
+                          placeholder="2024-12-01-preview" 
+                          value={azureApiVersion}
+                          onChange={(e) => setAzureApiVersion(e.target.value)}
+                          data-testid="input-azureApiVersion"
+                        />
+                        <p className="text-xs text-muted-foreground">Azure API version (default: 2024-12-01-preview)</p>
+                      </div>
+                    </>
                   )}
 
                   {provider === "custom" && (

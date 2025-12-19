@@ -145,7 +145,10 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
     
     formData.append("file", audioBlob, "audio.webm");
 
-    const endpoint = `${settings.customEndpoint}/openai/deployments/${settings.model || "whisper"}/audio/transcriptions?api-version=2024-02-01`;
+    const apiVersion = settings.azureApiVersion || "2024-12-01-preview";
+    const deploymentName = settings.azureDeploymentName || "whisper";
+    const baseEndpoint = settings.customEndpoint.replace(/\/$/, "");
+    const endpoint = `${baseEndpoint}/openai/deployments/${deploymentName}/audio/transcriptions?api-version=${apiVersion}`;
 
     const response = await fetch(endpoint, {
       method: "POST",
@@ -176,7 +179,10 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
       return { question: "", error: "Azure resource endpoint not configured" };
     }
 
-    const endpoint = `${settings.customEndpoint}/openai/deployments/${settings.model || "gpt-4o"}/chat/completions?api-version=2024-02-01`;
+    const apiVersion = settings.azureApiVersion || "2024-12-01-preview";
+    const deploymentName = settings.azureDeploymentName || settings.model || "gpt-4o";
+    const baseEndpoint = settings.customEndpoint.replace(/\/$/, "");
+    const endpoint = `${baseEndpoint}/openai/deployments/${deploymentName}/chat/completions?api-version=${apiVersion}`;
 
     const response = await fetch(endpoint, {
       method: "POST",
