@@ -260,6 +260,22 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/llm-settings/health-check", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const settings = await storage.getLLMSettings(user.id);
+      
+      if (!settings) {
+        return res.json({ success: false, message: "No LLM settings configured" });
+      }
+      
+      const result = await llmService.healthCheck(settings);
+      res.json(result);
+    } catch (error: any) {
+      res.json({ success: false, message: error.message || "Health check failed" });
+    }
+  });
+
   // Week Progress routes
   app.get("/api/week-progress", requireAuth, async (req, res) => {
     try {
@@ -469,7 +485,7 @@ export async function registerRoutes(
       
       const context = {
         userName: profile?.firstName || "User",
-        spouseName: profile?.spouseName,
+        spouseName: profile?.spouseName || undefined,
         children: profile?.children || [],
         weekTheme,
       };

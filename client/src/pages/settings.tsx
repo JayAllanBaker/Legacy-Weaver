@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, Save, Key, Cpu, AlertCircle, CheckCircle2, User, Loader2 } from "lucide-react";
+import { ArrowLeft, Save, Key, Cpu, AlertCircle, CheckCircle2, User, Loader2, Wifi, WifiOff } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
@@ -54,6 +54,8 @@ export default function SettingsPage() {
     tone: "",
   });
   const [isProfileSaving, setIsProfileSaving] = useState(false);
+  const [healthCheck, setHealthCheck] = useState<{ success?: boolean; message?: string; latency?: number } | null>(null);
+  const [isTesting, setIsTesting] = useState(false);
 
   useEffect(() => {
     loadSettings();
@@ -199,6 +201,27 @@ export default function SettingsPage() {
 
   const updateProfile = (field: keyof Profile, value: any) => {
     setProfile((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleTestConnection = async () => {
+    setIsTesting(true);
+    setHealthCheck(null);
+    try {
+      const result = await api.testLLMConnection();
+      if (result.error === "Not authenticated") {
+        setLocation("/auth");
+        return;
+      }
+      if (result.data) {
+        setHealthCheck(result.data);
+      } else {
+        setHealthCheck({ success: false, message: result.error || "Test failed" });
+      }
+    } catch (error) {
+      setHealthCheck({ success: false, message: "Connection test failed" });
+    } finally {
+      setIsTesting(false);
+    }
   };
 
   if (isLoading) {
@@ -565,20 +588,53 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </CardContent>
-              <CardFooter className="flex justify-end border-t p-6">
-                <Button 
-                  onClick={handleSaveAI} 
-                  className="gap-2" 
-                  disabled={isSaving}
-                  data-testid="button-save-ai"
-                >
-                  {isSaving ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Save className="h-4 w-4" />
-                  )}
-                  {isSaving ? "Saving..." : "Save Changes"}
-                </Button>
+              <CardFooter className="flex flex-col gap-4 border-t p-6">
+                {healthCheck && (
+                  <div className={`w-full flex items-center gap-2 p-3 rounded-lg ${
+                    healthCheck.success 
+                      ? "bg-green-50 text-green-800 border border-green-200" 
+                      : "bg-red-50 text-red-800 border border-red-200"
+                  }`}>
+                    {healthCheck.success ? (
+                      <Wifi className="h-4 w-4 flex-shrink-0" />
+                    ) : (
+                      <WifiOff className="h-4 w-4 flex-shrink-0" />
+                    )}
+                    <span className="text-sm flex-1">{healthCheck.message}</span>
+                    {healthCheck.latency && (
+                      <span className="text-xs opacity-70">{healthCheck.latency}ms</span>
+                    )}
+                  </div>
+                )}
+                <div className="flex justify-end gap-3 w-full">
+                  <Button 
+                    variant="outline"
+                    onClick={handleTestConnection} 
+                    className="gap-2" 
+                    disabled={isTesting}
+                    data-testid="button-test-connection"
+                  >
+                    {isTesting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Wifi className="h-4 w-4" />
+                    )}
+                    {isTesting ? "Testing..." : "Test Connection"}
+                  </Button>
+                  <Button 
+                    onClick={handleSaveAI} 
+                    className="gap-2" 
+                    disabled={isSaving}
+                    data-testid="button-save-ai"
+                  >
+                    {isSaving ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Save className="h-4 w-4" />
+                    )}
+                    {isSaving ? "Saving..." : "Save Changes"}
+                  </Button>
+                </div>
               </CardFooter>
             </Card>
           </TabsContent>

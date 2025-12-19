@@ -77,6 +77,11 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
+  testLLMConnection: () =>
+    apiCall<{ success: boolean; message: string; latency?: number }>("/api/llm-settings/health-check", {
+      method: "POST",
+    }),
+
   // Week Progress
   getWeekProgress: () =>
     apiCall<any[]>("/api/week-progress"),

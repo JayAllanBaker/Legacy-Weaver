@@ -325,6 +325,136 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
       return { question: "", error: error.message || "Custom endpoint request failed" };
     }
   }
+  async healthCheck(settings: LLMSettings): Promise<{ success: boolean; message: string; latency?: number }> {
+    const startTime = Date.now();
+    
+    try {
+      if (!settings.apiKey) {
+        return { success: false, message: "API key not configured" };
+      }
+
+      if (settings.provider === "openai") {
+        const response = await fetch("https://api.openai.com/v1/models", {
+          headers: { "Authorization": `Bearer ${settings.apiKey}` },
+        });
+        
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          return { 
+            success: false, 
+            message: error.error?.message || `OpenAI returned ${response.status}` 
+          };
+        }
+        
+        return { 
+          success: true, 
+          message: "OpenAI connection successful", 
+          latency: Date.now() - startTime 
+        };
+      }
+
+      if (settings.provider === "azure") {
+        if (!settings.customEndpoint || !settings.azureDeploymentName) {
+          return { success: false, message: "Azure endpoint or deployment name not configured" };
+        }
+
+        const baseEndpoint = settings.customEndpoint.replace(/\/+$/, "");
+        const apiVersion = settings.azureApiVersion || "2024-12-01-preview";
+        const url = `${baseEndpoint}/openai/deployments/${settings.azureDeploymentName}/chat/completions?api-version=${apiVersion}`;
+
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "api-key": settings.apiKey,
+          },
+          body: JSON.stringify({
+            messages: [{ role: "user", content: "Hi" }],
+            max_tokens: 5,
+          }),
+        });
+
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          return { 
+            success: false, 
+            message: error.error?.message || `Azure returned ${response.status}` 
+          };
+        }
+
+        return { 
+          success: true, 
+          message: "Azure OpenAI connection successful", 
+          latency: Date.now() - startTime 
+        };
+      }
+
+      if (settings.provider === "anthropic") {
+        const response = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": settings.apiKey,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({
+            model: settings.model || "claude-3-haiku-20240307",
+            max_tokens: 5,
+            messages: [{ role: "user", content: "Hi" }],
+          }),
+        });
+
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          return { 
+            success: false, 
+            message: error.error?.message || `Anthropic returned ${response.status}` 
+          };
+        }
+
+        return { 
+          success: true, 
+          message: "Anthropic connection successful", 
+          latency: Date.now() - startTime 
+        };
+      }
+
+      if (settings.provider === "custom" && settings.customEndpoint) {
+        const response = await fetch(settings.customEndpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(settings.apiKey ? { "Authorization": `Bearer ${settings.apiKey}` } : {}),
+          },
+          body: JSON.stringify({
+            model: settings.model || "default",
+            messages: [{ role: "user", content: "Hi" }],
+            max_tokens: 5,
+          }),
+        });
+
+        if (!response.ok) {
+          return { 
+            success: false, 
+            message: `Custom endpoint returned ${response.status}` 
+          };
+        }
+
+        return { 
+          success: true, 
+          message: "Custom endpoint connection successful", 
+          latency: Date.now() - startTime 
+        };
+      }
+
+      return { success: false, message: "Invalid provider configuration" };
+    } catch (error: any) {
+      return { 
+        success: false, 
+        message: error.message || "Connection failed" 
+      };
+    }
+  }
 }
 
 export const llmService = new LLMService();
