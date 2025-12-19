@@ -1,0 +1,75 @@
+# Legacy - Life Story Recording App
+
+## Overview
+
+Legacy is a web and mobile application that helps users record, preserve, and share their life stories for future generations. The app guides users through a 12-week structured journey with themed prompts, audio recording capabilities, AI-powered transcription, and follow-up questions. Users can add photos, receive family comments, and ultimately create a digital legacy book.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+- **Framework**: React with TypeScript, using Vite as the build tool
+- **Routing**: Wouter for client-side routing (lightweight alternative to React Router)
+- **State Management**: TanStack React Query for server state and caching
+- **UI Components**: shadcn/ui component library built on Radix UI primitives
+- **Styling**: Tailwind CSS v4 with custom theme variables for a "timeless journal" aesthetic (cream/paper backgrounds, leather brown accents, sage green highlights)
+- **Fonts**: Libre Baskerville, Merriweather (serif), DM Sans (sans-serif)
+- **Animations**: Framer Motion for page transitions and micro-interactions
+
+### Backend Architecture
+- **Runtime**: Node.js with Express
+- **Language**: TypeScript with ES modules
+- **API Pattern**: RESTful endpoints under `/api` prefix
+- **Authentication**: Session-based auth with Passport.js (local strategy) plus JWT tokens for mobile clients
+- **Password Security**: bcrypt for hashing
+
+### Mobile App
+- **Framework**: React Native with Expo SDK 50
+- **Navigation**: React Navigation (native stack)
+- **Audio**: expo-av for recording functionality
+- **Secure Storage**: expo-secure-store for auth tokens
+- **Build System**: EAS (Expo Application Services) for iOS/Android builds
+
+### Data Storage
+- **Database**: PostgreSQL
+- **ORM**: Drizzle ORM with drizzle-kit for migrations
+- **Schema Location**: `shared/schema.ts` (shared between client and server)
+- **Key Tables**: users, profiles, llmSettings, weekProgress, recordings, media, familyMembers, comments
+
+### AI/LLM Integration
+- **Providers Supported**: OpenAI, Azure OpenAI, Anthropic, Custom endpoints
+- **Features**: Audio transcription (Whisper API), AI-powered follow-up question generation
+- **Configuration**: User-configurable API keys and model selection stored in database
+
+### Build System
+- **Client Build**: Vite outputs to `dist/public`
+- **Server Build**: esbuild bundles server code with select dependencies to `dist/index.cjs`
+- **Development**: Vite dev server with HMR proxied through Express
+
+## External Dependencies
+
+### Third-Party Services
+- **LLM Providers**: OpenAI API, Azure OpenAI, Anthropic Claude (user-provided API keys)
+- **Database**: PostgreSQL (requires DATABASE_URL environment variable)
+
+### Key Environment Variables
+- `DATABASE_URL` - PostgreSQL connection string (required)
+- `JWT_SECRET` - Secret for JWT token signing (required in production)
+- `SESSION_SECRET` - Express session secret
+
+### Notable NPM Packages
+- `drizzle-orm` / `drizzle-kit` - Database ORM and migrations
+- `@tanstack/react-query` - Server state management
+- `framer-motion` - Animations
+- `passport` / `passport-local` - Authentication
+- `bcrypt` - Password hashing
+- `jsonwebtoken` - JWT handling for mobile auth
+- `express-session` - Session management
+
+### Mobile-Specific Dependencies
+- `expo-av` - Audio recording
+- `expo-secure-store` - Secure credential storage
+- `expo-in-app-purchases` - Monetization capability
