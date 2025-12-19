@@ -61,10 +61,21 @@ export default function SettingsPage() {
 
   const loadSettings = async () => {
     try {
+      const meResult = await api.me();
+      if (meResult.error) {
+        setLocation("/auth");
+        return;
+      }
+
       const [llmResult, profileResult] = await Promise.all([
         api.getLLMSettings(),
         api.getProfile(),
       ]);
+
+      if (llmResult.error) {
+        setLocation("/auth");
+        return;
+      }
 
       if (llmResult.data) {
         setProvider(llmResult.data.provider || "openai");
@@ -94,24 +105,41 @@ export default function SettingsPage() {
       }
     } catch (error) {
       console.error("Failed to load settings:", error);
+      setLocation("/auth");
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const cleanAzureEndpoint = (endpoint: string): string => {
+    try {
+      const url = new URL(endpoint);
+      return `${url.protocol}//${url.host}`;
+    } catch {
+      return endpoint.split("/openai/")[0];
     }
   };
 
   const handleSaveAI = async () => {
     setIsSaving(true);
     try {
+      const cleanedEndpoint = provider === "azure" ? cleanAzureEndpoint(customEndpoint) : customEndpoint;
+      
       const result = await api.saveLLMSettings({
         provider,
         model,
         apiKey: apiKey.includes("*") ? undefined : apiKey,
-        customEndpoint,
+        customEndpoint: cleanedEndpoint,
         azureDeploymentName,
         azureApiVersion,
         autoTranscribe,
         aiInterviewer,
       });
+      
+      if (result.error === "Not authenticated") {
+        setLocation("/auth");
+        return;
+      }
 
       if (result.error) {
         toast({
@@ -140,6 +168,11 @@ export default function SettingsPage() {
     setIsProfileSaving(true);
     try {
       const result = await api.updateProfile(profile);
+
+      if (result.error === "Not authenticated") {
+        setLocation("/auth");
+        return;
+      }
 
       if (result.error) {
         toast({
