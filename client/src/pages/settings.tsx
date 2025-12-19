@@ -394,42 +394,37 @@ export default function SettingsPage() {
                     </Select>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label>Model</Label>
-                    <Select value={model} onValueChange={setModel}>
-                      <SelectTrigger data-testid="select-model">
-                        <SelectValue placeholder="Select a model" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {provider === "openai" && (
-                          <>
-                            <SelectItem value="gpt-4o">GPT-4o (Recommended)</SelectItem>
-                            <SelectItem value="gpt-4-turbo">GPT-4 Turbo</SelectItem>
-                            <SelectItem value="gpt-3.5-turbo">GPT-3.5 Turbo</SelectItem>
-                          </>
-                        )}
-                        {provider === "azure" && (
-                          <>
-                            <SelectItem value="gpt-4o">GPT-4o</SelectItem>
-                            <SelectItem value="gpt-4">GPT-4</SelectItem>
-                            <SelectItem value="gpt-35-turbo">GPT-3.5 Turbo</SelectItem>
-                          </>
-                        )}
-                        {provider === "anthropic" && (
-                          <>
-                            <SelectItem value="claude-3-5-sonnet">Claude 3.5 Sonnet</SelectItem>
-                            <SelectItem value="claude-3-opus">Claude 3 Opus</SelectItem>
-                          </>
-                        )}
-                        {provider === "custom" && (
-                          <>
-                            <SelectItem value="llama3">Llama 3</SelectItem>
-                            <SelectItem value="mistral">Mistral</SelectItem>
-                          </>
-                        )}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  {provider !== "azure" && (
+                    <div className="space-y-2">
+                      <Label>Model</Label>
+                      <Select value={model} onValueChange={setModel}>
+                        <SelectTrigger data-testid="select-model">
+                          <SelectValue placeholder="Select a model" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {provider === "openai" && (
+                            <>
+                              <SelectItem value="gpt-4o">GPT-4o (Recommended)</SelectItem>
+                              <SelectItem value="gpt-4-turbo">GPT-4 Turbo</SelectItem>
+                              <SelectItem value="gpt-3.5-turbo">GPT-3.5 Turbo</SelectItem>
+                            </>
+                          )}
+                          {provider === "anthropic" && (
+                            <>
+                              <SelectItem value="claude-3-5-sonnet">Claude 3.5 Sonnet</SelectItem>
+                              <SelectItem value="claude-3-opus">Claude 3 Opus</SelectItem>
+                            </>
+                          )}
+                          {provider === "custom" && (
+                            <>
+                              <SelectItem value="llama3">Llama 3</SelectItem>
+                              <SelectItem value="mistral">Mistral</SelectItem>
+                            </>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
 
                   {provider === "azure" && (
                     <>
@@ -447,12 +442,23 @@ export default function SettingsPage() {
                       <div className="space-y-2">
                         <Label>Deployment Name</Label>
                         <Input 
-                          placeholder="gpt-4o" 
+                          placeholder="model-router" 
                           value={azureDeploymentName}
                           onChange={(e) => setAzureDeploymentName(e.target.value)}
                           data-testid="input-azureDeployment"
                         />
-                        <p className="text-xs text-muted-foreground">The name of your Azure OpenAI deployment</p>
+                        <p className="text-xs text-muted-foreground">The name of your Azure OpenAI deployment (e.g., model-router)</p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Model Name</Label>
+                        <Input 
+                          placeholder="gpt-4o" 
+                          value={model}
+                          onChange={(e) => setModel(e.target.value)}
+                          data-testid="input-azureModel"
+                        />
+                        <p className="text-xs text-muted-foreground">The model name (e.g., gpt-4o, gpt-4o-mini)</p>
                       </div>
 
                       <div className="space-y-2">
