@@ -18,6 +18,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 
 const PROVIDERS = [
   { id: 'openai', name: 'OpenAI', models: ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'] },
+  { id: 'azure', name: 'Azure OpenAI', models: ['gpt-4o', 'gpt-4', 'gpt-35-turbo'] },
   { id: 'anthropic', name: 'Anthropic', models: ['claude-3-5-sonnet-20241022', 'claude-3-haiku-20240307'] },
   { id: 'custom', name: 'Custom / Local', models: [] },
 ];

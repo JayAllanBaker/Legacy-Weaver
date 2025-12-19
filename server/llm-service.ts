@@ -18,10 +18,12 @@ export class LLMService {
     try {
       if (settings.provider === "openai") {
         return await this.transcribeWithOpenAI(audioData, settings);
+      } else if (settings.provider === "azure") {
+        return await this.transcribeWithAzure(audioData, settings);
       } else if (settings.provider === "anthropic") {
         return { 
           text: "", 
-          error: "Anthropic doesn't support audio transcription. Please use OpenAI or a custom endpoint." 
+          error: "Anthropic doesn't support audio transcription. Please use OpenAI or Azure." 
         };
       } else if (settings.provider === "custom" && settings.customEndpoint) {
         return await this.transcribeWithCustom(audioData, settings);
@@ -61,6 +63,8 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
 
       if (settings.provider === "openai") {
         return await this.generateWithOpenAI(systemPrompt, transcription, settings);
+      } else if (settings.provider === "azure") {
+        return await this.generateWithAzure(systemPrompt, transcription, settings);
       } else if (settings.provider === "anthropic") {
         return await this.generateWithAnthropic(systemPrompt, transcription, settings);
       } else if (settings.provider === "custom" && settings.customEndpoint) {
@@ -115,7 +119,88 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
     audioData: string | ArrayBuffer,
     settings: LLMSettings
   ): Promise<TranscriptionResult> {
-    return { text: "", error: "Custom transcription endpoint not yet implemented. Please use OpenAI for now." };
+    return { text: "", error: "Custom transcription endpoint not yet implemented. Please use OpenAI or Azure for now." };
+  }
+
+  private async transcribeWithAzure(
+    audioData: string | ArrayBuffer,
+    settings: LLMSettings
+  ): Promise<TranscriptionResult> {
+    if (!settings.apiKey) {
+      return { text: "", error: "Azure API key not configured" };
+    }
+    if (!settings.customEndpoint) {
+      return { text: "", error: "Azure resource endpoint not configured" };
+    }
+
+    const formData = new FormData();
+    let audioBlob: Blob;
+    
+    if (audioData instanceof ArrayBuffer) {
+      audioBlob = new Blob([audioData], { type: "audio/webm" });
+    } else {
+      const buffer = Buffer.from(audioData, "base64");
+      audioBlob = new Blob([buffer], { type: "audio/webm" });
+    }
+    
+    formData.append("file", audioBlob, "audio.webm");
+
+    const endpoint = `${settings.customEndpoint}/openai/deployments/${settings.model || "whisper"}/audio/transcriptions?api-version=2024-02-01`;
+
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "api-key": settings.apiKey,
+      },
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      return { text: "", error: error.error?.message || "Azure transcription failed" };
+    }
+
+    const result = await response.json();
+    return { text: result.text };
+  }
+
+  private async generateWithAzure(
+    systemPrompt: string,
+    userMessage: string,
+    settings: LLMSettings
+  ): Promise<FollowUpResult> {
+    if (!settings.apiKey) {
+      return { question: "", error: "Azure API key not configured" };
+    }
+    if (!settings.customEndpoint) {
+      return { question: "", error: "Azure resource endpoint not configured" };
+    }
+
+    const endpoint = `${settings.customEndpoint}/openai/deployments/${settings.model || "gpt-4o"}/chat/completions?api-version=2024-02-01`;
+
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-key": settings.apiKey,
+      },
+      body: JSON.stringify({
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userMessage },
+        ],
+        max_tokens: 100,
+        temperature: 0.7,
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      return { question: "", error: error.error?.message || "Azure request failed" };
+    }
+
+    const result = await response.json();
+    return { question: result.choices[0]?.message?.content || "" };
   }
 
   private async generateWithOpenAI(

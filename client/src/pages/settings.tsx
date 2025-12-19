@@ -381,6 +381,7 @@ export default function SettingsPage() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="openai">OpenAI</SelectItem>
+                        <SelectItem value="azure">Azure OpenAI</SelectItem>
                         <SelectItem value="anthropic">Anthropic</SelectItem>
                         <SelectItem value="custom">Custom / Local (Ollama)</SelectItem>
                       </SelectContent>
@@ -401,6 +402,13 @@ export default function SettingsPage() {
                             <SelectItem value="gpt-3.5-turbo">GPT-3.5 Turbo</SelectItem>
                           </>
                         )}
+                        {provider === "azure" && (
+                          <>
+                            <SelectItem value="gpt-4o">GPT-4o</SelectItem>
+                            <SelectItem value="gpt-4">GPT-4</SelectItem>
+                            <SelectItem value="gpt-35-turbo">GPT-3.5 Turbo</SelectItem>
+                          </>
+                        )}
                         {provider === "anthropic" && (
                           <>
                             <SelectItem value="claude-3-5-sonnet">Claude 3.5 Sonnet</SelectItem>
@@ -416,6 +424,19 @@ export default function SettingsPage() {
                       </SelectContent>
                     </Select>
                   </div>
+
+                  {provider === "azure" && (
+                    <div className="space-y-2">
+                      <Label>Azure Resource Endpoint</Label>
+                      <Input 
+                        placeholder="https://your-resource.openai.azure.com" 
+                        value={customEndpoint}
+                        onChange={(e) => setCustomEndpoint(e.target.value)}
+                        data-testid="input-azureEndpoint"
+                      />
+                      <p className="text-xs text-muted-foreground">Your Azure OpenAI resource endpoint (e.g., https://your-resource.openai.azure.com)</p>
+                    </div>
+                  )}
 
                   {provider === "custom" && (
                     <div className="space-y-2">
@@ -434,7 +455,7 @@ export default function SettingsPage() {
                     <Label className="flex items-center justify-between">
                       API Key
                       <span className="text-xs text-muted-foreground font-normal">
-                        {provider === "openai" ? "Starts with sk-..." : provider === "anthropic" ? "Starts with sk-ant-..." : ""}
+                        {provider === "openai" ? "Starts with sk-..." : provider === "anthropic" ? "Starts with sk-ant-..." : provider === "azure" ? "Found in Azure portal" : ""}
                       </span>
                     </Label>
                     <div className="relative">
