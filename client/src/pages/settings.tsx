@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, Save, Key, Cpu, AlertCircle, CheckCircle2, User, Loader2, Wifi, WifiOff } from "lucide-react";
+import { ArrowLeft, Save, Key, Cpu, AlertCircle, CheckCircle2, User, Loader2, Wifi, WifiOff, Mic, MessageSquare } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
@@ -495,40 +495,7 @@ export default function SettingsPage() {
                           onChange={(e) => setCustomEndpoint(e.target.value)}
                           data-testid="input-azureEndpoint"
                         />
-                        <p className="text-xs text-muted-foreground">Your Azure OpenAI endpoint (e.g., https://jayba-mesu389q-eastus2.cognitiveservices.azure.com)</p>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label>Chat Deployment Name</Label>
-                        <Input 
-                          placeholder="model-router" 
-                          value={azureDeploymentName}
-                          onChange={(e) => setAzureDeploymentName(e.target.value)}
-                          data-testid="input-azureDeployment"
-                        />
-                        <p className="text-xs text-muted-foreground">Your Azure OpenAI deployment for chat/follow-up questions (e.g., model-router, gpt-4o)</p>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label>Whisper Deployment Name (for transcription)</Label>
-                        <Input 
-                          placeholder="whisper" 
-                          value={azureWhisperDeploymentName}
-                          onChange={(e) => setAzureWhisperDeploymentName(e.target.value)}
-                          data-testid="input-azureWhisperDeployment"
-                        />
-                        <p className="text-xs text-muted-foreground">Your Azure OpenAI Whisper deployment for audio transcription. Required for recording. If empty, transcription won't work.</p>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label>Model Name</Label>
-                        <Input 
-                          placeholder="gpt-4o" 
-                          value={model}
-                          onChange={(e) => setModel(e.target.value)}
-                          data-testid="input-azureModel"
-                        />
-                        <p className="text-xs text-muted-foreground">The model name (e.g., gpt-4o, gpt-4o-mini)</p>
+                        <p className="text-xs text-muted-foreground">Your Azure OpenAI resource endpoint (shared by both services below)</p>
                       </div>
 
                       <div className="space-y-2">
@@ -539,7 +506,55 @@ export default function SettingsPage() {
                           onChange={(e) => setAzureApiVersion(e.target.value)}
                           data-testid="input-azureApiVersion"
                         />
-                        <p className="text-xs text-muted-foreground">Azure API version (default: 2024-12-01-preview)</p>
+                      </div>
+
+                      <div className="rounded-lg border border-sage-200 bg-sage-50/50 p-4 space-y-4">
+                        <div className="flex items-center gap-2">
+                          <MessageSquare className="h-5 w-5 text-sage-600" />
+                          <h4 className="font-semibold text-sage-800">Chat & Follow-up Questions</h4>
+                        </div>
+                        <p className="text-sm text-muted-foreground">Used to generate thoughtful follow-up questions based on your recordings.</p>
+                        
+                        <div className="space-y-2">
+                          <Label>Chat Deployment Name</Label>
+                          <Input 
+                            placeholder="model-router or gpt-4o" 
+                            value={azureDeploymentName}
+                            onChange={(e) => setAzureDeploymentName(e.target.value)}
+                            data-testid="input-azureDeployment"
+                          />
+                          <p className="text-xs text-muted-foreground">Your Azure deployment that supports chat completions</p>
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label>Model Name</Label>
+                          <Input 
+                            placeholder="gpt-4o" 
+                            value={model}
+                            onChange={(e) => setModel(e.target.value)}
+                            data-testid="input-azureModel"
+                          />
+                          <p className="text-xs text-muted-foreground">The underlying model (e.g., gpt-4o, gpt-4o-mini)</p>
+                        </div>
+                      </div>
+
+                      <div className="rounded-lg border border-leather-200 bg-leather-50/50 p-4 space-y-4">
+                        <div className="flex items-center gap-2">
+                          <Mic className="h-5 w-5 text-leather-600" />
+                          <h4 className="font-semibold text-leather-800">Audio Transcription (Whisper)</h4>
+                        </div>
+                        <p className="text-sm text-muted-foreground">Used to convert your voice recordings into text. Requires a Whisper model deployment.</p>
+                        
+                        <div className="space-y-2">
+                          <Label>Whisper Deployment Name</Label>
+                          <Input 
+                            placeholder="whisper" 
+                            value={azureWhisperDeploymentName}
+                            onChange={(e) => setAzureWhisperDeploymentName(e.target.value)}
+                            data-testid="input-azureWhisperDeployment"
+                          />
+                          <p className="text-xs text-muted-foreground">Your Azure deployment with Whisper model. If empty, recordings won't be transcribed.</p>
+                        </div>
                       </div>
                     </>
                   )}
