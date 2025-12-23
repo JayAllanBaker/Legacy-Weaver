@@ -46,20 +46,39 @@ export const insertProfileSchema = createInsertSchema(profiles).omit({
 export type InsertProfile = z.infer<typeof insertProfileSchema>;
 export type Profile = typeof profiles.$inferSelect;
 
-// LLM Settings table
+// LLM Settings table - separate configs for Chat and Transcription
 export const llmSettings = pgTable("llm_settings", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }).unique(),
-  provider: text("provider").notNull().default("openai"),
-  model: text("model").notNull().default("gpt-4o"),
+  
+  // Chat Completion settings (for follow-up questions)
+  chatProvider: text("chat_provider").notNull().default("openai"),
+  chatModel: text("chat_model").notNull().default("gpt-4o"),
+  chatApiKey: text("chat_api_key"),
+  chatEndpoint: text("chat_endpoint"),
+  chatDeploymentName: text("chat_deployment_name"),
+  chatApiVersion: text("chat_api_version").default("2024-12-01-preview"),
+  
+  // Transcription settings (for Whisper/STT)
+  transcriptionProvider: text("transcription_provider").notNull().default("openai"),
+  transcriptionApiKey: text("transcription_api_key"),
+  transcriptionEndpoint: text("transcription_endpoint"),
+  transcriptionDeploymentName: text("transcription_deployment_name"),
+  transcriptionApiVersion: text("transcription_api_version").default("2024-12-01-preview"),
+  
+  // Feature toggles
+  autoTranscribe: boolean("auto_transcribe").notNull().default(true),
+  aiInterviewer: boolean("ai_interviewer").notNull().default(true),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  
+  // Legacy fields (kept for backward compatibility)
+  provider: text("provider"),
+  model: text("model"),
   apiKey: text("api_key"),
   customEndpoint: text("custom_endpoint"),
   azureDeploymentName: text("azure_deployment_name"),
   azureWhisperDeploymentName: text("azure_whisper_deployment_name"),
-  azureApiVersion: text("azure_api_version").default("2024-12-01-preview"),
-  autoTranscribe: boolean("auto_transcribe").notNull().default(true),
-  aiInterviewer: boolean("ai_interviewer").notNull().default(true),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  azureApiVersion: text("azure_api_version"),
 });
 
 export const insertLLMSettingsSchema = createInsertSchema(llmSettings).omit({

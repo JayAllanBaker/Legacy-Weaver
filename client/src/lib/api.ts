@@ -77,9 +77,15 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
-  testLLMConnection: () =>
-    apiCall<{ success: boolean; message: string; latency?: number; config?: { provider: string; model: string; endpoint?: string; deploymentName?: string; apiVersion?: string; testUrl?: string } }>("/api/llm-settings/health-check", {
+  testLLMConnection: (service: "chat" | "transcription" = "chat") =>
+    apiCall<{ success: boolean; message: string; latency?: number }>(`/api/llm-settings/health-check?service=${service}`, {
       method: "POST",
+    }),
+
+  saveProfile: (data: any) =>
+    apiCall<any>("/api/profile", {
+      method: "PUT",
+      body: JSON.stringify(data),
     }),
 
   // Week Progress

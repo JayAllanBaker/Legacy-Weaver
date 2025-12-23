@@ -16,20 +16,26 @@ export class LLMService {
     settings: LLMSettings
   ): Promise<TranscriptionResult> {
     try {
-      if (settings.provider === "openai") {
-        return await this.transcribeWithOpenAI(audioData, settings);
-      } else if (settings.provider === "azure") {
-        return await this.transcribeWithAzure(audioData, settings);
-      } else if (settings.provider === "anthropic") {
+      const provider = settings.transcriptionProvider || settings.provider || "openai";
+      const apiKey = settings.transcriptionApiKey || settings.apiKey;
+      const endpoint = settings.transcriptionEndpoint || settings.customEndpoint;
+      const deploymentName = settings.transcriptionDeploymentName || settings.azureWhisperDeploymentName;
+      const apiVersion = settings.transcriptionApiVersion || settings.azureApiVersion || "2024-12-01-preview";
+
+      if (provider === "openai") {
+        return await this.transcribeWithOpenAI(audioData, apiKey);
+      } else if (provider === "azure") {
+        return await this.transcribeWithAzure(audioData, apiKey, endpoint, deploymentName, apiVersion);
+      } else if (provider === "anthropic") {
         return { 
           text: "", 
-          error: "Anthropic doesn't support audio transcription. Please use OpenAI or Azure." 
+          error: "Anthropic doesn't support audio transcription. Please use OpenAI or Azure for transcription." 
         };
-      } else if (settings.provider === "custom" && settings.customEndpoint) {
-        return await this.transcribeWithCustom(audioData, settings);
+      } else if (provider === "custom" && endpoint) {
+        return await this.transcribeWithCustom(audioData, apiKey, endpoint);
       }
       
-      return { text: "", error: "Invalid LLM provider configuration" };
+      return { text: "", error: "Invalid transcription provider configuration" };
     } catch (error: any) {
       return { text: "", error: error.message || "Transcription failed" };
     }
@@ -61,17 +67,24 @@ Based on their response to the prompt: "${prompt}", ask ONE thoughtful follow-up
 
 Keep the question under 25 words. Be warm and curious, not interrogative.`;
 
-      if (settings.provider === "openai") {
-        return await this.generateWithOpenAI(systemPrompt, transcription, settings);
-      } else if (settings.provider === "azure") {
-        return await this.generateWithAzure(systemPrompt, transcription, settings);
-      } else if (settings.provider === "anthropic") {
-        return await this.generateWithAnthropic(systemPrompt, transcription, settings);
-      } else if (settings.provider === "custom" && settings.customEndpoint) {
-        return await this.generateWithCustom(systemPrompt, transcription, settings);
+      const provider = settings.chatProvider || settings.provider || "openai";
+      const apiKey = settings.chatApiKey || settings.apiKey;
+      const model = settings.chatModel || settings.model || "gpt-4o";
+      const endpoint = settings.chatEndpoint || settings.customEndpoint;
+      const deploymentName = settings.chatDeploymentName || settings.azureDeploymentName;
+      const apiVersion = settings.chatApiVersion || settings.azureApiVersion || "2024-12-01-preview";
+
+      if (provider === "openai") {
+        return await this.generateWithOpenAI(systemPrompt, transcription, apiKey, model);
+      } else if (provider === "azure") {
+        return await this.generateWithAzure(systemPrompt, transcription, apiKey, endpoint, deploymentName, model, apiVersion);
+      } else if (provider === "anthropic") {
+        return await this.generateWithAnthropic(systemPrompt, transcription, apiKey, model);
+      } else if (provider === "custom" && endpoint) {
+        return await this.generateWithCustom(systemPrompt, transcription, apiKey, endpoint, model);
       }
 
-      return { question: "", error: "Invalid LLM provider configuration" };
+      return { question: "", error: "Invalid chat provider configuration" };
     } catch (error: any) {
       return { question: "", error: error.message || "Failed to generate follow-up question" };
     }
@@ -79,10 +92,10 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
 
   private async transcribeWithOpenAI(
     audioData: string | ArrayBuffer,
-    settings: LLMSettings
+    apiKey: string | null | undefined
   ): Promise<TranscriptionResult> {
-    if (!settings.apiKey) {
-      return { text: "", error: "OpenAI API key not configured" };
+    if (!apiKey) {
+      return { text: "", error: "OpenAI API key not configured for transcription" };
     }
 
     const formData = new FormData();
@@ -101,7 +114,7 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
     const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${settings.apiKey}`,
+        "Authorization": `Bearer ${apiKey}`,
       },
       body: formData,
     });
@@ -117,28 +130,29 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
 
   private async transcribeWithCustom(
     audioData: string | ArrayBuffer,
-    settings: LLMSettings
+    apiKey: string | null | undefined,
+    endpoint: string | null | undefined
   ): Promise<TranscriptionResult> {
-    return { text: "", error: "Custom transcription endpoint not yet implemented. Please use OpenAI or Azure for now." };
+    return { text: "", error: "Custom transcription endpoint not yet implemented. Please use OpenAI or Azure." };
   }
 
   private async transcribeWithAzure(
     audioData: string | ArrayBuffer,
-    settings: LLMSettings
+    apiKey: string | null | undefined,
+    endpoint: string | null | undefined,
+    deploymentName: string | null | undefined,
+    apiVersion: string
   ): Promise<TranscriptionResult> {
-    if (!settings.apiKey) {
-      return { text: "", error: "Azure API key not configured" };
+    if (!apiKey) {
+      return { text: "", error: "Azure API key not configured for transcription" };
     }
-    if (!settings.customEndpoint) {
-      return { text: "", error: "Azure resource endpoint not configured" };
+    if (!endpoint) {
+      return { text: "", error: "Azure endpoint not configured for transcription" };
     }
-
-    // Azure transcription requires a Whisper deployment
-    const whisperDeployment = settings.azureWhisperDeploymentName;
-    if (!whisperDeployment) {
+    if (!deploymentName) {
       return { 
         text: "", 
-        error: "Azure Whisper deployment not configured. Please add a Whisper deployment name in Settings, or switch to OpenAI for transcription." 
+        error: "Azure Whisper deployment name not configured. Please add your Whisper deployment name in Settings." 
       };
     }
 
@@ -154,19 +168,17 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
     
     formData.append("file", audioBlob, "audio.webm");
 
-    const apiVersion = settings.azureApiVersion || "2024-12-01-preview";
-    // Clean endpoint - extract base URL only
-    let baseEndpoint = settings.customEndpoint.replace(/\/+$/, "");
+    let baseEndpoint = endpoint.replace(/\/+$/, "");
     const openaiIndex = baseEndpoint.indexOf("/openai/");
     if (openaiIndex > -1) {
       baseEndpoint = baseEndpoint.substring(0, openaiIndex);
     }
-    const endpoint = `${baseEndpoint}/openai/deployments/${whisperDeployment}/audio/transcriptions?api-version=${apiVersion}`;
+    const url = `${baseEndpoint}/openai/deployments/${deploymentName}/audio/transcriptions?api-version=${apiVersion}`;
 
-    const response = await fetch(endpoint, {
+    const response = await fetch(url, {
       method: "POST",
       headers: {
-        "api-key": settings.apiKey,
+        "api-key": apiKey,
       },
       body: formData,
     });
@@ -174,11 +186,10 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
     if (!response.ok) {
       const error = await response.json();
       const errorMessage = error.error?.message || "Azure transcription failed";
-      // Provide helpful guidance for common Azure errors
       if (errorMessage.includes("ModelRouter")) {
         return { 
           text: "", 
-          error: "Your Azure endpoint doesn't support Whisper transcription. Please deploy a Whisper model in Azure OpenAI and enter its deployment name in Settings." 
+          error: "Your Azure endpoint doesn't support Whisper. Please deploy a Whisper model and enter its deployment name." 
         };
       }
       return { text: "", error: errorMessage };
@@ -191,30 +202,34 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
   private async generateWithAzure(
     systemPrompt: string,
     userMessage: string,
-    settings: LLMSettings
+    apiKey: string | null | undefined,
+    endpoint: string | null | undefined,
+    deploymentName: string | null | undefined,
+    model: string,
+    apiVersion: string
   ): Promise<FollowUpResult> {
-    if (!settings.apiKey) {
-      return { question: "", error: "Azure API key not configured" };
+    if (!apiKey) {
+      return { question: "", error: "Azure API key not configured for chat" };
     }
-    if (!settings.customEndpoint) {
-      return { question: "", error: "Azure resource endpoint not configured" };
+    if (!endpoint) {
+      return { question: "", error: "Azure endpoint not configured for chat" };
+    }
+    if (!deploymentName) {
+      return { question: "", error: "Azure deployment name not configured for chat" };
     }
 
-    const apiVersion = settings.azureApiVersion || "2024-12-01-preview";
-    const deploymentName = settings.azureDeploymentName || settings.model || "gpt-4o";
-    // Clean endpoint - extract base URL only
-    let baseEndpoint = settings.customEndpoint.replace(/\/+$/, "");
+    let baseEndpoint = endpoint.replace(/\/+$/, "");
     const openaiIndex = baseEndpoint.indexOf("/openai/");
     if (openaiIndex > -1) {
       baseEndpoint = baseEndpoint.substring(0, openaiIndex);
     }
-    const endpoint = `${baseEndpoint}/openai/deployments/${deploymentName}/chat/completions?api-version=${apiVersion}`;
+    const url = `${baseEndpoint}/openai/deployments/${deploymentName}/chat/completions?api-version=${apiVersion}`;
 
-    const response = await fetch(endpoint, {
+    const response = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "api-key": settings.apiKey,
+        "api-key": apiKey,
       },
       body: JSON.stringify({
         messages: [
@@ -228,7 +243,7 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
 
     if (!response.ok) {
       const error = await response.json();
-      return { question: "", error: error.error?.message || "Azure request failed" };
+      return { question: "", error: error.error?.message || "Azure chat request failed" };
     }
 
     const result = await response.json();
@@ -238,20 +253,21 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
   private async generateWithOpenAI(
     systemPrompt: string,
     userMessage: string,
-    settings: LLMSettings
+    apiKey: string | null | undefined,
+    model: string
   ): Promise<FollowUpResult> {
-    if (!settings.apiKey) {
-      return { question: "", error: "OpenAI API key not configured" };
+    if (!apiKey) {
+      return { question: "", error: "OpenAI API key not configured for chat" };
     }
 
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${settings.apiKey}`,
+        "Authorization": `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: settings.model || "gpt-4o",
+        model: model || "gpt-4o",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userMessage },
@@ -263,7 +279,7 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
 
     if (!response.ok) {
       const error = await response.json();
-      return { question: "", error: error.error?.message || "OpenAI request failed" };
+      return { question: "", error: error.error?.message || "OpenAI chat request failed" };
     }
 
     const result = await response.json();
@@ -273,9 +289,10 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
   private async generateWithAnthropic(
     systemPrompt: string,
     userMessage: string,
-    settings: LLMSettings
+    apiKey: string | null | undefined,
+    model: string
   ): Promise<FollowUpResult> {
-    if (!settings.apiKey) {
+    if (!apiKey) {
       return { question: "", error: "Anthropic API key not configured" };
     }
 
@@ -283,11 +300,11 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": settings.apiKey,
+        "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: settings.model || "claude-3-5-sonnet-20241022",
+        model: model || "claude-3-5-sonnet-20241022",
         max_tokens: 100,
         system: systemPrompt,
         messages: [
@@ -308,21 +325,19 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
   private async generateWithCustom(
     systemPrompt: string,
     userMessage: string,
-    settings: LLMSettings
+    apiKey: string | null | undefined,
+    endpoint: string,
+    model: string
   ): Promise<FollowUpResult> {
-    if (!settings.customEndpoint) {
-      return { question: "", error: "Custom endpoint not configured" };
-    }
-
     try {
-      const response = await fetch(settings.customEndpoint, {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(settings.apiKey ? { "Authorization": `Bearer ${settings.apiKey}` } : {}),
+          ...(apiKey ? { "Authorization": `Bearer ${apiKey}` } : {}),
         },
         body: JSON.stringify({
-          model: settings.model || "default",
+          model: model || "default",
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userMessage },
@@ -351,144 +366,172 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
       return { question: "", error: error.message || "Custom endpoint request failed" };
     }
   }
-  async healthCheck(settings: LLMSettings): Promise<{ success: boolean; message: string; latency?: number }> {
+
+  async healthCheck(settings: LLMSettings, service: "chat" | "transcription"): Promise<{ success: boolean; message: string; latency?: number }> {
     const startTime = Date.now();
     
     try {
-      if (!settings.apiKey) {
-        return { success: false, message: "API key not configured" };
+      if (service === "chat") {
+        return await this.healthCheckChat(settings, startTime);
+      } else {
+        return await this.healthCheckTranscription(settings, startTime);
       }
-
-      if (settings.provider === "openai") {
-        const response = await fetch("https://api.openai.com/v1/models", {
-          headers: { "Authorization": `Bearer ${settings.apiKey}` },
-        });
-        
-        if (!response.ok) {
-          const error = await response.json().catch(() => ({}));
-          return { 
-            success: false, 
-            message: error.error?.message || `OpenAI returned ${response.status}` 
-          };
-        }
-        
-        return { 
-          success: true, 
-          message: "OpenAI connection successful", 
-          latency: Date.now() - startTime 
-        };
-      }
-
-      if (settings.provider === "azure") {
-        if (!settings.customEndpoint || !settings.azureDeploymentName) {
-          return { success: false, message: "Azure endpoint or deployment name not configured" };
-        }
-
-        // Clean the endpoint - extract just the base URL
-        let baseEndpoint = settings.customEndpoint.replace(/\/+$/, "");
-        // If user accidentally included the deployment path, strip it
-        const openaiIndex = baseEndpoint.indexOf("/openai/");
-        if (openaiIndex > -1) {
-          baseEndpoint = baseEndpoint.substring(0, openaiIndex);
-        }
-        
-        const apiVersion = settings.azureApiVersion || "2024-12-01-preview";
-        const url = `${baseEndpoint}/openai/deployments/${settings.azureDeploymentName}/chat/completions?api-version=${apiVersion}`;
-        
-        console.log(`[Azure Health Check] URL: ${url}`);
-
-        const response = await fetch(url, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "api-key": settings.apiKey,
-          },
-          body: JSON.stringify({
-            messages: [{ role: "user", content: "Hi" }],
-            max_tokens: 5,
-          }),
-        });
-
-        if (!response.ok) {
-          const error = await response.json().catch(() => ({}));
-          return { 
-            success: false, 
-            message: error.error?.message || `Azure returned ${response.status}` 
-          };
-        }
-
-        return { 
-          success: true, 
-          message: "Azure OpenAI connection successful", 
-          latency: Date.now() - startTime 
-        };
-      }
-
-      if (settings.provider === "anthropic") {
-        const response = await fetch("https://api.anthropic.com/v1/messages", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-api-key": settings.apiKey,
-            "anthropic-version": "2023-06-01",
-          },
-          body: JSON.stringify({
-            model: settings.model || "claude-3-haiku-20240307",
-            max_tokens: 5,
-            messages: [{ role: "user", content: "Hi" }],
-          }),
-        });
-
-        if (!response.ok) {
-          const error = await response.json().catch(() => ({}));
-          return { 
-            success: false, 
-            message: error.error?.message || `Anthropic returned ${response.status}` 
-          };
-        }
-
-        return { 
-          success: true, 
-          message: "Anthropic connection successful", 
-          latency: Date.now() - startTime 
-        };
-      }
-
-      if (settings.provider === "custom" && settings.customEndpoint) {
-        const response = await fetch(settings.customEndpoint, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(settings.apiKey ? { "Authorization": `Bearer ${settings.apiKey}` } : {}),
-          },
-          body: JSON.stringify({
-            model: settings.model || "default",
-            messages: [{ role: "user", content: "Hi" }],
-            max_tokens: 5,
-          }),
-        });
-
-        if (!response.ok) {
-          return { 
-            success: false, 
-            message: `Custom endpoint returned ${response.status}` 
-          };
-        }
-
-        return { 
-          success: true, 
-          message: "Custom endpoint connection successful", 
-          latency: Date.now() - startTime 
-        };
-      }
-
-      return { success: false, message: "Invalid provider configuration" };
     } catch (error: any) {
       return { 
         success: false, 
         message: error.message || "Connection failed" 
       };
     }
+  }
+
+  private async healthCheckChat(settings: LLMSettings, startTime: number): Promise<{ success: boolean; message: string; latency?: number }> {
+    const provider = settings.chatProvider || settings.provider || "openai";
+    const apiKey = settings.chatApiKey || settings.apiKey;
+    const endpoint = settings.chatEndpoint || settings.customEndpoint;
+    const deploymentName = settings.chatDeploymentName || settings.azureDeploymentName;
+    const apiVersion = settings.chatApiVersion || settings.azureApiVersion || "2024-12-01-preview";
+    const model = settings.chatModel || settings.model || "gpt-4o";
+
+    if (!apiKey) {
+      return { success: false, message: "Chat API key not configured" };
+    }
+
+    if (provider === "openai") {
+      const response = await fetch("https://api.openai.com/v1/models", {
+        headers: { "Authorization": `Bearer ${apiKey}` },
+      });
+      
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        return { success: false, message: error.error?.message || `OpenAI returned ${response.status}` };
+      }
+      
+      return { success: true, message: "OpenAI chat connection successful", latency: Date.now() - startTime };
+    }
+
+    if (provider === "azure") {
+      if (!endpoint || !deploymentName) {
+        return { success: false, message: "Azure endpoint or deployment name not configured for chat" };
+      }
+
+      let baseEndpoint = endpoint.replace(/\/+$/, "");
+      const openaiIndex = baseEndpoint.indexOf("/openai/");
+      if (openaiIndex > -1) {
+        baseEndpoint = baseEndpoint.substring(0, openaiIndex);
+      }
+      
+      const url = `${baseEndpoint}/openai/deployments/${deploymentName}/chat/completions?api-version=${apiVersion}`;
+
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "api-key": apiKey,
+        },
+        body: JSON.stringify({
+          messages: [{ role: "user", content: "Hi" }],
+          max_tokens: 5,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        return { success: false, message: error.error?.message || `Azure returned ${response.status}` };
+      }
+
+      return { success: true, message: "Azure chat connection successful", latency: Date.now() - startTime };
+    }
+
+    if (provider === "anthropic") {
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+        },
+        body: JSON.stringify({
+          model: model || "claude-3-haiku-20240307",
+          max_tokens: 5,
+          messages: [{ role: "user", content: "Hi" }],
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        return { success: false, message: error.error?.message || `Anthropic returned ${response.status}` };
+      }
+
+      return { success: true, message: "Anthropic connection successful", latency: Date.now() - startTime };
+    }
+
+    if (provider === "custom" && endpoint) {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(apiKey ? { "Authorization": `Bearer ${apiKey}` } : {}),
+        },
+        body: JSON.stringify({
+          model: model || "default",
+          messages: [{ role: "user", content: "Hi" }],
+          max_tokens: 5,
+        }),
+      });
+
+      if (!response.ok) {
+        return { success: false, message: `Custom endpoint returned ${response.status}` };
+      }
+
+      return { success: true, message: "Custom chat endpoint successful", latency: Date.now() - startTime };
+    }
+
+    return { success: false, message: "Invalid chat provider configuration" };
+  }
+
+  private async healthCheckTranscription(settings: LLMSettings, startTime: number): Promise<{ success: boolean; message: string; latency?: number }> {
+    const provider = settings.transcriptionProvider || settings.provider || "openai";
+    const apiKey = settings.transcriptionApiKey || settings.apiKey;
+    const endpoint = settings.transcriptionEndpoint || settings.customEndpoint;
+    const deploymentName = settings.transcriptionDeploymentName || settings.azureWhisperDeploymentName;
+
+    if (!apiKey) {
+      return { success: false, message: "Transcription API key not configured" };
+    }
+
+    if (provider === "openai") {
+      const response = await fetch("https://api.openai.com/v1/models", {
+        headers: { "Authorization": `Bearer ${apiKey}` },
+      });
+      
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        return { success: false, message: error.error?.message || `OpenAI returned ${response.status}` };
+      }
+      
+      return { success: true, message: "OpenAI transcription connection successful", latency: Date.now() - startTime };
+    }
+
+    if (provider === "azure") {
+      if (!endpoint) {
+        return { success: false, message: "Azure endpoint not configured for transcription" };
+      }
+      if (!deploymentName) {
+        return { success: false, message: "Azure Whisper deployment name not configured" };
+      }
+
+      return { 
+        success: true, 
+        message: `Azure Whisper configured (deployment: ${deploymentName})`, 
+        latency: Date.now() - startTime 
+      };
+    }
+
+    if (provider === "anthropic") {
+      return { success: false, message: "Anthropic does not support audio transcription" };
+    }
+
+    return { success: false, message: "Invalid transcription provider configuration" };
   }
 }
 
