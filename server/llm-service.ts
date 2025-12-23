@@ -133,6 +133,15 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
       return { text: "", error: "Azure resource endpoint not configured" };
     }
 
+    // Azure transcription requires a Whisper deployment
+    const whisperDeployment = settings.azureWhisperDeploymentName;
+    if (!whisperDeployment) {
+      return { 
+        text: "", 
+        error: "Azure Whisper deployment not configured. Please add a Whisper deployment name in Settings, or switch to OpenAI for transcription." 
+      };
+    }
+
     const formData = new FormData();
     let audioBlob: Blob;
     
@@ -146,14 +155,13 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
     formData.append("file", audioBlob, "audio.webm");
 
     const apiVersion = settings.azureApiVersion || "2024-12-01-preview";
-    const deploymentName = settings.azureDeploymentName || "whisper";
     // Clean endpoint - extract base URL only
     let baseEndpoint = settings.customEndpoint.replace(/\/+$/, "");
     const openaiIndex = baseEndpoint.indexOf("/openai/");
     if (openaiIndex > -1) {
       baseEndpoint = baseEndpoint.substring(0, openaiIndex);
     }
-    const endpoint = `${baseEndpoint}/openai/deployments/${deploymentName}/audio/transcriptions?api-version=${apiVersion}`;
+    const endpoint = `${baseEndpoint}/openai/deployments/${whisperDeployment}/audio/transcriptions?api-version=${apiVersion}`;
 
     const response = await fetch(endpoint, {
       method: "POST",
@@ -165,7 +173,15 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
 
     if (!response.ok) {
       const error = await response.json();
-      return { text: "", error: error.error?.message || "Azure transcription failed" };
+      const errorMessage = error.error?.message || "Azure transcription failed";
+      // Provide helpful guidance for common Azure errors
+      if (errorMessage.includes("ModelRouter")) {
+        return { 
+          text: "", 
+          error: "Your Azure endpoint doesn't support Whisper transcription. Please deploy a Whisper model in Azure OpenAI and enter its deployment name in Settings." 
+        };
+      }
+      return { text: "", error: errorMessage };
     }
 
     const result = await response.json();

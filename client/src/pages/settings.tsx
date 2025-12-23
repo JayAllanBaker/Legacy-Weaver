@@ -34,6 +34,7 @@ export default function SettingsPage() {
   const [model, setModel] = useState("gpt-4o");
   const [customEndpoint, setCustomEndpoint] = useState("");
   const [azureDeploymentName, setAzureDeploymentName] = useState("");
+  const [azureWhisperDeploymentName, setAzureWhisperDeploymentName] = useState("");
   const [azureApiVersion, setAzureApiVersion] = useState("2024-12-01-preview");
   const [autoTranscribe, setAutoTranscribe] = useState(true);
   const [aiInterviewer, setAiInterviewer] = useState(true);
@@ -85,6 +86,7 @@ export default function SettingsPage() {
         setApiKey(llmResult.data.apiKey ? "****************************" : "");
         setCustomEndpoint(llmResult.data.customEndpoint || "");
         setAzureDeploymentName(llmResult.data.azureDeploymentName || "");
+        setAzureWhisperDeploymentName(llmResult.data.azureWhisperDeploymentName || "");
         setAzureApiVersion(llmResult.data.azureApiVersion || "2024-12-01-preview");
         setAutoTranscribe(llmResult.data.autoTranscribe ?? true);
         setAiInterviewer(llmResult.data.aiInterviewer ?? true);
@@ -133,6 +135,7 @@ export default function SettingsPage() {
         apiKey: apiKey.includes("*") ? undefined : apiKey,
         customEndpoint: cleanedEndpoint,
         azureDeploymentName,
+        azureWhisperDeploymentName,
         azureApiVersion,
         autoTranscribe,
         aiInterviewer,
@@ -496,14 +499,25 @@ export default function SettingsPage() {
                       </div>
 
                       <div className="space-y-2">
-                        <Label>Deployment Name</Label>
+                        <Label>Chat Deployment Name</Label>
                         <Input 
                           placeholder="model-router" 
                           value={azureDeploymentName}
                           onChange={(e) => setAzureDeploymentName(e.target.value)}
                           data-testid="input-azureDeployment"
                         />
-                        <p className="text-xs text-muted-foreground">The name of your Azure OpenAI deployment (e.g., model-router)</p>
+                        <p className="text-xs text-muted-foreground">Your Azure OpenAI deployment for chat/follow-up questions (e.g., model-router, gpt-4o)</p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Whisper Deployment Name (for transcription)</Label>
+                        <Input 
+                          placeholder="whisper" 
+                          value={azureWhisperDeploymentName}
+                          onChange={(e) => setAzureWhisperDeploymentName(e.target.value)}
+                          data-testid="input-azureWhisperDeployment"
+                        />
+                        <p className="text-xs text-muted-foreground">Your Azure OpenAI Whisper deployment for audio transcription. Required for recording. If empty, transcription won't work.</p>
                       </div>
 
                       <div className="space-y-2">
