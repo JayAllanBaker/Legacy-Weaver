@@ -1,17 +1,18 @@
 import { useState, useRef, useEffect } from "react";
-import { Link, useRoute } from "wouter";
+import { Link, useRoute, useLocation } from "wouter";
 import { weeks } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Mic, Square, ChevronRight, ChevronLeft, Upload, Save, Play, Pause, RotateCcw, Sparkles, MessageSquare } from "lucide-react";
+import { Mic, Square, ChevronRight, ChevronLeft, Upload, Save, Play, Pause, RotateCcw, Sparkles, MessageSquare, Loader2, AlertCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { AnimatePresence, motion } from "framer-motion";
-
+import { api } from "@/lib/api";
 import { MediaUploader } from "@/components/media-uploader";
 import { toast } from "@/hooks/use-toast";
 
 export default function Session() {
   const [, params] = useRoute("/session/:id");
+  const [, setLocation] = useLocation();
   const weekId = parseInt(params?.id || "1");
   const week = weeks.find((w) => w.id === weekId) || weeks[0];
   
@@ -20,13 +21,15 @@ export default function Session() {
   const [recordingTime, setRecordingTime] = useState(0);
   const [transcription, setTranscription] = useState("");
   const [isTranscribing, setIsTranscribing] = useState(false);
-  const [recordings, setRecordings] = useState<{[key: number]: boolean}>({}); // Track if prompt has recording
+  const [recordings, setRecordings] = useState<{[key: number]: boolean}>({});
   
-  // AI Follow-up states
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [followUpQuestion, setFollowUpQuestion] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
 
   const handleMediaUpload = (files: File[]) => {
     toast({
@@ -35,7 +38,6 @@ export default function Session() {
     });
   };
 
-  // Timer logic
   useEffect(() => {
     if (isRecording) {
       timerRef.current = setInterval(() => {
@@ -49,41 +51,156 @@ export default function Session() {
     };
   }, [isRecording]);
 
-  const toggleRecording = () => {
-    if (isRecording) {
-      // Stop recording
-      setIsRecording(false);
-      setIsTranscribing(true);
-      
-      // Simulate transcription delay
-      setTimeout(() => {
-        setIsTranscribing(false);
-        const newTranscription = "I remember walking down that old dirt road, the dust kicking up around my boots. " +
-          "It was summer of '65, and the air smelled like honeysuckle and rain coming in. " +
-          "My father always said, 'Son, character is what you do when no one is watching.' " +
-          "That stuck with me forever.";
-        
-        setTranscription((prev) => prev ? prev + "\n\n" + newTranscription : newTranscription);
-        setRecordings(prev => ({...prev, [currentPromptIndex]: true}));
+  const startRecording = async () => {
+    try {
+      setError(null);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
 
-        // Trigger AI Analysis
-        if (!followUpQuestion) {
-          triggerAIAnalysis();
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
         }
-      }, 2000);
-    } else {
-      // Start recording
+      };
+
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach(track => track.stop());
+        
+        if (audioChunksRef.current.length === 0) {
+          setError("No audio was recorded. Please try again.");
+          return;
+        }
+
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        await processRecording(audioBlob);
+      };
+
+      mediaRecorder.start(1000);
       setIsRecording(true);
       setRecordingTime(0);
+    } catch (err: any) {
+      console.error("Failed to start recording:", err);
+      setError("Could not access microphone. Please check permissions.");
+      toast({
+        title: "Microphone Error",
+        description: "Could not access your microphone. Please check browser permissions.",
+        variant: "destructive",
+      });
     }
   };
 
-  const triggerAIAnalysis = () => {
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+    }
+  };
+
+  const processRecording = async (audioBlob: Blob) => {
+    setIsTranscribing(true);
+    setError(null);
+
+    try {
+      const reader = new FileReader();
+      reader.readAsDataURL(audioBlob);
+      
+      reader.onloadend = async () => {
+        const base64Audio = (reader.result as string).split(',')[1];
+        
+        const transcribeResult = await api.transcribe(base64Audio);
+        
+        if (transcribeResult.error === "Not authenticated") {
+          setLocation("/auth");
+          return;
+        }
+
+        if (transcribeResult.error) {
+          setError(transcribeResult.error);
+          setIsTranscribing(false);
+          return;
+        }
+
+        if (transcribeResult.data?.text) {
+          const newTranscription = transcribeResult.data.text;
+          setTranscription((prev) => prev ? prev + "\n\n" + newTranscription : newTranscription);
+          setRecordings(prev => ({...prev, [currentPromptIndex]: true}));
+          setIsTranscribing(false);
+
+          // Save recording to database
+          try {
+            const saveResult = await api.createRecording({
+              weekId,
+              promptIndex: currentPromptIndex,
+              promptText: week.prompts[currentPromptIndex],
+              transcription: newTranscription,
+              duration: recordingTime,
+            });
+            if (saveResult.error) {
+              console.error("Failed to save recording:", saveResult.error);
+            }
+          } catch (saveErr) {
+            console.error("Failed to save recording:", saveErr);
+          }
+
+          if (!followUpQuestion) {
+            await triggerAIAnalysis(newTranscription);
+          }
+        } else if (transcribeResult.data?.error) {
+          setError(transcribeResult.data.error);
+          setIsTranscribing(false);
+        } else {
+          setError("No transcription received. Please check your LLM settings.");
+          setIsTranscribing(false);
+        }
+      };
+
+      reader.onerror = () => {
+        setError("Failed to process audio. Please try again.");
+        setIsTranscribing(false);
+      };
+    } catch (err: any) {
+      console.error("Transcription error:", err);
+      setError(err.message || "Transcription failed. Please check your settings.");
+      setIsTranscribing(false);
+    }
+  };
+
+  const triggerAIAnalysis = async (currentTranscription: string) => {
     setIsAnalyzing(true);
-    setTimeout(() => {
+    setError(null);
+
+    try {
+      const result = await api.generateFollowUp(
+        week.prompts[currentPromptIndex],
+        currentTranscription,
+        week.title
+      );
+
+      if (result.error === "Not authenticated") {
+        setLocation("/auth");
+        return;
+      }
+
+      if (result.data?.question) {
+        setFollowUpQuestion(result.data.question);
+      } else if (result.data?.error) {
+        console.log("Follow-up disabled or error:", result.data.error);
+      }
+    } catch (err: any) {
+      console.error("Follow-up generation error:", err);
+    } finally {
       setIsAnalyzing(false);
-      setFollowUpQuestion("That phrase about character is powerful. Can you share a specific moment where you had to make a choice that tested your character, even when no one was watching?");
-    }, 2500);
+    }
+  };
+
+  const toggleRecording = () => {
+    if (isRecording) {
+      stopRecording();
+    } else {
+      startRecording();
+    }
   };
 
   const formatTime = (seconds: number) => {
@@ -98,6 +215,7 @@ export default function Session() {
       setTranscription(""); 
       setRecordingTime(0);
       setFollowUpQuestion(null);
+      setError(null);
     }
   };
 
@@ -107,16 +225,16 @@ export default function Session() {
       setTranscription("");
       setRecordingTime(0);
       setFollowUpQuestion(null);
+      setError(null);
     }
   };
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      {/* Top Bar */}
       <header className="h-16 border-b bg-white/50 backdrop-blur-sm flex items-center justify-between px-6 sticky top-0 z-50">
         <div className="flex items-center gap-4">
           <Link href="/dashboard">
-            <Button variant="ghost" size="icon">
+            <Button variant="ghost" size="icon" data-testid="button-back-dashboard">
               <ChevronLeft className="h-5 w-5" />
             </Button>
           </Link>
@@ -134,7 +252,6 @@ export default function Session() {
       </header>
 
       <main className="flex-1 max-w-4xl mx-auto w-full p-6 flex flex-col gap-8 pb-32">
-        {/* Prompt Card */}
         <div className="flex-1 flex flex-col justify-center min-h-[200px]">
           <AnimatePresence mode="wait">
             <motion.div
@@ -145,7 +262,7 @@ export default function Session() {
               transition={{ duration: 0.3 }}
               className="space-y-6 text-center"
             >
-              <h1 className="text-3xl md:text-5xl font-display font-bold text-foreground leading-tight">
+              <h1 className="text-3xl md:text-5xl font-display font-bold text-foreground leading-tight" data-testid="text-prompt">
                 {week.prompts[currentPromptIndex]}
               </h1>
               <p className="text-lg text-muted-foreground font-serif italic">
@@ -155,9 +272,7 @@ export default function Session() {
           </AnimatePresence>
         </div>
 
-        {/* Recording Interface */}
         <div className="bg-white rounded-2xl shadow-xl border border-border/50 p-8 relative overflow-hidden transition-all duration-500">
-          {/* Visualizer Background (Mock) */}
           {isRecording && (
             <div className="absolute inset-0 flex items-center justify-center opacity-10 pointer-events-none">
               <div className="flex items-center gap-1 h-32">
@@ -189,17 +304,43 @@ export default function Session() {
                 isRecording ? "animate-pulse ring-4 ring-destructive/20" : "hover:scale-105"
               }`}
               onClick={toggleRecording}
+              disabled={isTranscribing}
+              data-testid="button-record"
             >
-              {isRecording ? <Square className="h-8 w-8 fill-current" /> : <Mic className="h-8 w-8" />}
+              {isTranscribing ? (
+                <Loader2 className="h-8 w-8 animate-spin" />
+              ) : isRecording ? (
+                <Square className="h-8 w-8 fill-current" />
+              ) : (
+                <Mic className="h-8 w-8" />
+              )}
             </Button>
             
             <p className="text-sm text-muted-foreground font-medium uppercase tracking-widest">
-              {isRecording ? "Recording..." : isTranscribing ? "Transcribing..." : isAnalyzing ? "AI is listening..." : "Tap to Record"}
+              {isRecording ? "Recording..." : isTranscribing ? "Transcribing with AI..." : isAnalyzing ? "AI is listening..." : "Tap to Record"}
             </p>
           </div>
         </div>
 
-        {/* Transcription Preview */}
+        {error && (
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex items-center gap-3 p-4 bg-red-50 border border-red-200 rounded-lg text-red-800"
+          >
+            <AlertCircle className="h-5 w-5 flex-shrink-0" />
+            <div className="flex-1">
+              <p className="font-medium">Error</p>
+              <p className="text-sm">{error}</p>
+            </div>
+            <Link href="/settings">
+              <Button variant="outline" size="sm" className="text-red-800 border-red-300 hover:bg-red-100">
+                Check Settings
+              </Button>
+            </Link>
+          </motion.div>
+        )}
+
         {transcription && (
           <motion.div 
             initial={{ opacity: 0, height: 0 }}
@@ -213,12 +354,11 @@ export default function Session() {
                     <Button size="icon" variant="ghost" className="h-6 w-6"><Play className="h-3 w-3" /></Button>
                  </div>
               </div>
-              <p className="font-serif text-lg leading-relaxed whitespace-pre-wrap text-foreground/90">
+              <p className="font-serif text-lg leading-relaxed whitespace-pre-wrap text-foreground/90" data-testid="text-transcription">
                 {transcription}
               </p>
             </div>
 
-            {/* AI Follow Up Section */}
             <AnimatePresence>
               {isAnalyzing && (
                 <motion.div 
@@ -247,7 +387,7 @@ export default function Session() {
                       <div className="space-y-4 flex-1">
                         <div>
                            <h3 className="font-display font-bold text-lg text-primary mb-1">Deeper Dive</h3>
-                           <p className="font-serif text-xl italic text-foreground leading-relaxed">
+                           <p className="font-serif text-xl italic text-foreground leading-relaxed" data-testid="text-followup">
                              "{followUpQuestion}"
                            </p>
                         </div>
@@ -255,11 +395,11 @@ export default function Session() {
                         <div className="flex flex-wrap gap-3">
                           <Button onClick={() => {
                             setFollowUpQuestion(null);
-                            toggleRecording(); // Start recording again
-                          }} className="gap-2 shadow-sm bg-primary text-primary-foreground hover:bg-primary/90">
+                            startRecording();
+                          }} className="gap-2 shadow-sm bg-primary text-primary-foreground hover:bg-primary/90" data-testid="button-record-answer">
                             <Mic className="h-4 w-4" /> Record Answer
                           </Button>
-                          <Button variant="outline" className="gap-2 bg-background/50" onClick={() => setFollowUpQuestion(null)}>
+                          <Button variant="outline" className="gap-2 bg-background/50" onClick={() => setFollowUpQuestion(null)} data-testid="button-skip">
                             Skip Question
                           </Button>
                         </div>
@@ -272,13 +412,13 @@ export default function Session() {
           </motion.div>
         )}
 
-        {/* Navigation Actions */}
         <div className="flex justify-between items-center pt-8 border-t bg-background pb-8">
           <Button 
             variant="ghost" 
             onClick={prevPrompt}
             disabled={currentPromptIndex === 0}
             className="gap-2"
+            data-testid="button-prev"
           >
             <ChevronLeft className="h-4 w-4" /> Previous
           </Button>
@@ -288,12 +428,12 @@ export default function Session() {
             
             {currentPromptIndex === week.prompts.length - 1 ? (
                <Link href="/dashboard">
-                 <Button className="gap-2">
+                 <Button className="gap-2" data-testid="button-finish">
                    Finish Week <Save className="h-4 w-4" />
                  </Button>
                </Link>
             ) : (
-              <Button onClick={nextPrompt} className="gap-2">
+              <Button onClick={nextPrompt} className="gap-2" data-testid="button-next">
                 Next Prompt <ChevronRight className="h-4 w-4" />
               </Button>
             )}
