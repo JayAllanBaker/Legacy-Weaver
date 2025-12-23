@@ -269,8 +269,33 @@ export async function registerRoutes(
         return res.json({ success: false, message: "No LLM settings configured" });
       }
       
+      // Build config info for display
+      let configInfo: any = {
+        provider: settings.provider,
+        model: settings.model,
+      };
+      
+      if (settings.provider === "azure") {
+        // Clean endpoint for display
+        let baseEndpoint = (settings.customEndpoint || "").replace(/\/+$/, "");
+        const openaiIndex = baseEndpoint.indexOf("/openai/");
+        if (openaiIndex > -1) {
+          baseEndpoint = baseEndpoint.substring(0, openaiIndex);
+        }
+        const apiVersion = settings.azureApiVersion || "2024-12-01-preview";
+        const testUrl = `${baseEndpoint}/openai/deployments/${settings.azureDeploymentName}/chat/completions?api-version=${apiVersion}`;
+        
+        configInfo = {
+          ...configInfo,
+          endpoint: baseEndpoint,
+          deploymentName: settings.azureDeploymentName,
+          apiVersion: apiVersion,
+          testUrl: testUrl,
+        };
+      }
+      
       const result = await llmService.healthCheck(settings);
-      res.json(result);
+      res.json({ ...result, config: configInfo });
     } catch (error: any) {
       res.json({ success: false, message: error.message || "Health check failed" });
     }

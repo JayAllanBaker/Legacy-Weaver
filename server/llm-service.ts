@@ -147,7 +147,12 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
 
     const apiVersion = settings.azureApiVersion || "2024-12-01-preview";
     const deploymentName = settings.azureDeploymentName || "whisper";
-    const baseEndpoint = settings.customEndpoint.replace(/\/$/, "");
+    // Clean endpoint - extract base URL only
+    let baseEndpoint = settings.customEndpoint.replace(/\/+$/, "");
+    const openaiIndex = baseEndpoint.indexOf("/openai/");
+    if (openaiIndex > -1) {
+      baseEndpoint = baseEndpoint.substring(0, openaiIndex);
+    }
     const endpoint = `${baseEndpoint}/openai/deployments/${deploymentName}/audio/transcriptions?api-version=${apiVersion}`;
 
     const response = await fetch(endpoint, {
@@ -181,7 +186,12 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
 
     const apiVersion = settings.azureApiVersion || "2024-12-01-preview";
     const deploymentName = settings.azureDeploymentName || settings.model || "gpt-4o";
-    const baseEndpoint = settings.customEndpoint.replace(/\/$/, "");
+    // Clean endpoint - extract base URL only
+    let baseEndpoint = settings.customEndpoint.replace(/\/+$/, "");
+    const openaiIndex = baseEndpoint.indexOf("/openai/");
+    if (openaiIndex > -1) {
+      baseEndpoint = baseEndpoint.substring(0, openaiIndex);
+    }
     const endpoint = `${baseEndpoint}/openai/deployments/${deploymentName}/chat/completions?api-version=${apiVersion}`;
 
     const response = await fetch(endpoint, {
@@ -358,9 +368,18 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
           return { success: false, message: "Azure endpoint or deployment name not configured" };
         }
 
-        const baseEndpoint = settings.customEndpoint.replace(/\/+$/, "");
+        // Clean the endpoint - extract just the base URL
+        let baseEndpoint = settings.customEndpoint.replace(/\/+$/, "");
+        // If user accidentally included the deployment path, strip it
+        const openaiIndex = baseEndpoint.indexOf("/openai/");
+        if (openaiIndex > -1) {
+          baseEndpoint = baseEndpoint.substring(0, openaiIndex);
+        }
+        
         const apiVersion = settings.azureApiVersion || "2024-12-01-preview";
         const url = `${baseEndpoint}/openai/deployments/${settings.azureDeploymentName}/chat/completions?api-version=${apiVersion}`;
+        
+        console.log(`[Azure Health Check] URL: ${url}`);
 
         const response = await fetch(url, {
           method: "POST",

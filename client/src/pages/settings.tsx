@@ -54,7 +54,7 @@ export default function SettingsPage() {
     tone: "",
   });
   const [isProfileSaving, setIsProfileSaving] = useState(false);
-  const [healthCheck, setHealthCheck] = useState<{ success?: boolean; message?: string; latency?: number } | null>(null);
+  const [healthCheck, setHealthCheck] = useState<{ success?: boolean; message?: string; latency?: number; config?: { provider: string; model: string; endpoint?: string; deploymentName?: string; apiVersion?: string; testUrl?: string } } | null>(null);
   const [isTesting, setIsTesting] = useState(false);
 
   useEffect(() => {
@@ -590,19 +590,40 @@ export default function SettingsPage() {
               </CardContent>
               <CardFooter className="flex flex-col gap-4 border-t p-6">
                 {healthCheck && (
-                  <div className={`w-full flex items-center gap-2 p-3 rounded-lg ${
-                    healthCheck.success 
-                      ? "bg-green-50 text-green-800 border border-green-200" 
-                      : "bg-red-50 text-red-800 border border-red-200"
-                  }`}>
-                    {healthCheck.success ? (
-                      <Wifi className="h-4 w-4 flex-shrink-0" />
-                    ) : (
-                      <WifiOff className="h-4 w-4 flex-shrink-0" />
-                    )}
-                    <span className="text-sm flex-1">{healthCheck.message}</span>
-                    {healthCheck.latency && (
-                      <span className="text-xs opacity-70">{healthCheck.latency}ms</span>
+                  <div className="w-full space-y-2">
+                    <div className={`flex items-center gap-2 p-3 rounded-lg ${
+                      healthCheck.success 
+                        ? "bg-green-50 text-green-800 border border-green-200" 
+                        : "bg-red-50 text-red-800 border border-red-200"
+                    }`}>
+                      {healthCheck.success ? (
+                        <Wifi className="h-4 w-4 flex-shrink-0" />
+                      ) : (
+                        <WifiOff className="h-4 w-4 flex-shrink-0" />
+                      )}
+                      <span className="text-sm flex-1">{healthCheck.message}</span>
+                      {healthCheck.latency && (
+                        <span className="text-xs opacity-70">{healthCheck.latency}ms</span>
+                      )}
+                    </div>
+                    {healthCheck.config && (
+                      <div className="bg-muted/50 p-3 rounded-lg text-xs font-mono space-y-1">
+                        <p className="font-semibold text-muted-foreground mb-2">Current Config (from database):</p>
+                        <p><span className="text-muted-foreground">Provider:</span> {healthCheck.config.provider}</p>
+                        <p><span className="text-muted-foreground">Model:</span> {healthCheck.config.model}</p>
+                        {healthCheck.config.endpoint && (
+                          <p><span className="text-muted-foreground">Endpoint:</span> {healthCheck.config.endpoint}</p>
+                        )}
+                        {healthCheck.config.deploymentName && (
+                          <p><span className="text-muted-foreground">Deployment:</span> {healthCheck.config.deploymentName}</p>
+                        )}
+                        {healthCheck.config.apiVersion && (
+                          <p><span className="text-muted-foreground">API Version:</span> {healthCheck.config.apiVersion}</p>
+                        )}
+                        {healthCheck.config.testUrl && (
+                          <p className="break-all"><span className="text-muted-foreground">Test URL:</span> {healthCheck.config.testUrl}</p>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}

@@ -78,7 +78,7 @@ export const api = {
     }),
 
   testLLMConnection: () =>
-    apiCall<{ success: boolean; message: string; latency?: number }>("/api/llm-settings/health-check", {
+    apiCall<{ success: boolean; message: string; latency?: number; config?: { provider: string; model: string; endpoint?: string; deploymentName?: string; apiVersion?: string; testUrl?: string } }>("/api/llm-settings/health-check", {
       method: "POST",
     }),
 
