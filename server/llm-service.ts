@@ -16,11 +16,18 @@ export class LLMService {
     settings: LLMSettings
   ): Promise<TranscriptionResult> {
     try {
-      const provider = settings.transcriptionProvider || settings.provider || "openai";
-      const apiKey = settings.transcriptionApiKey || settings.apiKey;
-      const endpoint = settings.transcriptionEndpoint || settings.customEndpoint;
-      const deploymentName = settings.transcriptionDeploymentName || settings.azureWhisperDeploymentName;
-      const apiVersion = settings.transcriptionApiVersion || settings.azureApiVersion || "2024-12-01-preview";
+      // If new transcriptionApiKey exists, use new fields. Otherwise fall back to ALL legacy fields together.
+      const useNewConfig = !!settings.transcriptionApiKey;
+      
+      const provider = useNewConfig 
+        ? (settings.transcriptionProvider || "openai")
+        : (settings.provider || "openai");
+      const apiKey = useNewConfig ? settings.transcriptionApiKey : settings.apiKey;
+      const endpoint = useNewConfig ? settings.transcriptionEndpoint : settings.customEndpoint;
+      const deploymentName = useNewConfig ? settings.transcriptionDeploymentName : settings.azureWhisperDeploymentName;
+      const apiVersion = useNewConfig 
+        ? (settings.transcriptionApiVersion || "2024-12-01-preview")
+        : (settings.azureApiVersion || "2024-12-01-preview");
 
       if (provider === "openai") {
         return await this.transcribeWithOpenAI(audioData, apiKey);
@@ -67,12 +74,21 @@ Based on their response to the prompt: "${prompt}", ask ONE thoughtful follow-up
 
 Keep the question under 25 words. Be warm and curious, not interrogative.`;
 
-      const provider = settings.chatProvider || settings.provider || "openai";
-      const apiKey = settings.chatApiKey || settings.apiKey;
-      const model = settings.chatModel || settings.model || "gpt-4o";
-      const endpoint = settings.chatEndpoint || settings.customEndpoint;
-      const deploymentName = settings.chatDeploymentName || settings.azureDeploymentName;
-      const apiVersion = settings.chatApiVersion || settings.azureApiVersion || "2024-12-01-preview";
+      // If new chatApiKey exists, use new fields. Otherwise fall back to ALL legacy fields together.
+      const useNewConfig = !!settings.chatApiKey;
+      
+      const provider = useNewConfig 
+        ? (settings.chatProvider || "openai")
+        : (settings.provider || "openai");
+      const apiKey = useNewConfig ? settings.chatApiKey : settings.apiKey;
+      const model = useNewConfig 
+        ? (settings.chatModel || "gpt-4o")
+        : (settings.model || "gpt-4o");
+      const endpoint = useNewConfig ? settings.chatEndpoint : settings.customEndpoint;
+      const deploymentName = useNewConfig ? settings.chatDeploymentName : settings.azureDeploymentName;
+      const apiVersion = useNewConfig 
+        ? (settings.chatApiVersion || "2024-12-01-preview")
+        : (settings.azureApiVersion || "2024-12-01-preview");
 
       if (provider === "openai") {
         return await this.generateWithOpenAI(systemPrompt, transcription, apiKey, model);
@@ -385,12 +401,21 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
   }
 
   private async healthCheckChat(settings: LLMSettings, startTime: number): Promise<{ success: boolean; message: string; latency?: number }> {
-    const provider = settings.chatProvider || settings.provider || "openai";
-    const apiKey = settings.chatApiKey || settings.apiKey;
-    const endpoint = settings.chatEndpoint || settings.customEndpoint;
-    const deploymentName = settings.chatDeploymentName || settings.azureDeploymentName;
-    const apiVersion = settings.chatApiVersion || settings.azureApiVersion || "2024-12-01-preview";
-    const model = settings.chatModel || settings.model || "gpt-4o";
+    // If new chatApiKey exists, use new fields. Otherwise fall back to ALL legacy fields together.
+    const useNewConfig = !!settings.chatApiKey;
+    
+    const provider = useNewConfig 
+      ? (settings.chatProvider || "openai")
+      : (settings.provider || "openai");
+    const apiKey = useNewConfig ? settings.chatApiKey : settings.apiKey;
+    const endpoint = useNewConfig ? settings.chatEndpoint : settings.customEndpoint;
+    const deploymentName = useNewConfig ? settings.chatDeploymentName : settings.azureDeploymentName;
+    const apiVersion = useNewConfig 
+      ? (settings.chatApiVersion || "2024-12-01-preview")
+      : (settings.azureApiVersion || "2024-12-01-preview");
+    const model = useNewConfig 
+      ? (settings.chatModel || "gpt-4o")
+      : (settings.model || "gpt-4o");
 
     if (!apiKey) {
       return { success: false, message: "Chat API key not configured" };
@@ -490,10 +515,15 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
   }
 
   private async healthCheckTranscription(settings: LLMSettings, startTime: number): Promise<{ success: boolean; message: string; latency?: number }> {
-    const provider = settings.transcriptionProvider || settings.provider || "openai";
-    const apiKey = settings.transcriptionApiKey || settings.apiKey;
-    const endpoint = settings.transcriptionEndpoint || settings.customEndpoint;
-    const deploymentName = settings.transcriptionDeploymentName || settings.azureWhisperDeploymentName;
+    // If new transcriptionApiKey exists, use new fields. Otherwise fall back to ALL legacy fields together.
+    const useNewConfig = !!settings.transcriptionApiKey;
+    
+    const provider = useNewConfig 
+      ? (settings.transcriptionProvider || "openai")
+      : (settings.provider || "openai");
+    const apiKey = useNewConfig ? settings.transcriptionApiKey : settings.apiKey;
+    const endpoint = useNewConfig ? settings.transcriptionEndpoint : settings.customEndpoint;
+    const deploymentName = useNewConfig ? settings.transcriptionDeploymentName : settings.azureWhisperDeploymentName;
 
     if (!apiKey) {
       return { success: false, message: "Transcription API key not configured" };
