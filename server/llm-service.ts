@@ -168,7 +168,7 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
     if (!deploymentName) {
       return { 
         text: "", 
-        error: "Azure Whisper deployment name not configured. Please add your Whisper deployment name in Settings." 
+        error: "Azure transcription deployment not configured. Please add your transcription deployment name (e.g., gpt-4o-mini-transcribe) in Settings." 
       };
     }
 
@@ -183,18 +183,24 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
     }
     
     formData.append("file", audioBlob, "audio.webm");
+    formData.append("model", deploymentName);
 
     let baseEndpoint = endpoint.replace(/\/+$/, "");
     const openaiIndex = baseEndpoint.indexOf("/openai/");
     if (openaiIndex > -1) {
       baseEndpoint = baseEndpoint.substring(0, openaiIndex);
     }
-    const url = `${baseEndpoint}/openai/deployments/${deploymentName}/audio/transcriptions?api-version=${apiVersion}`;
+    
+    // Use newer API version for transcription
+    const transcriptionApiVersion = apiVersion || "2025-03-01-preview";
+    const url = `${baseEndpoint}/openai/deployments/${deploymentName}/audio/transcriptions?api-version=${transcriptionApiVersion}`;
+
+    console.log(`[Azure Transcription] URL: ${url}`);
 
     const response = await fetch(url, {
       method: "POST",
       headers: {
-        "api-key": apiKey,
+        "Authorization": `Bearer ${apiKey}`,
       },
       body: formData,
     });
@@ -202,10 +208,11 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
     if (!response.ok) {
       const error = await response.json();
       const errorMessage = error.error?.message || "Azure transcription failed";
+      console.log(`[Azure Transcription] Error: ${errorMessage}`);
       if (errorMessage.includes("ModelRouter")) {
         return { 
           text: "", 
-          error: "Your Azure endpoint doesn't support Whisper. Please deploy a Whisper model and enter its deployment name." 
+          error: "Your Azure endpoint doesn't support transcription. Please deploy a transcription model (e.g., gpt-4o-mini-transcribe) and enter its deployment name." 
         };
       }
       return { text: "", error: errorMessage };

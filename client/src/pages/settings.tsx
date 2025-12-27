@@ -384,9 +384,9 @@ export default function SettingsPage() {
           </div>
 
           <div className="space-y-2">
-            <Label>{type === "chat" ? "Chat Deployment Name" : "Whisper Deployment Name"}</Label>
+            <Label>{type === "chat" ? "Chat Deployment Name" : "Transcription Deployment Name"}</Label>
             <Input 
-              placeholder={type === "chat" ? "gpt-4o or model-router" : "whisper"} 
+              placeholder={type === "chat" ? "gpt-4o or model-router" : "gpt-4o-mini-transcribe"} 
               value={deploymentName}
               onChange={(e) => setDeploymentName(e.target.value)}
               data-testid={`input-${type}-deployment`}
@@ -394,7 +394,7 @@ export default function SettingsPage() {
             <p className="text-xs text-muted-foreground">
               {type === "chat" 
                 ? "Your Azure deployment for chat completions" 
-                : "Your Azure Whisper deployment for audio transcription"}
+                : "Your Azure deployment for audio transcription (e.g., gpt-4o-mini-transcribe)"}
             </p>
           </div>
 
