@@ -38,6 +38,7 @@ export default function LegacyView() {
   const [, setLocation] = useLocation();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [recordings, setRecordings] = useState<Recording[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"raw" | "enhanced">("enhanced");
   const [enhancingIds, setEnhancingIds] = useState<Set<number>>(new Set());
@@ -58,6 +59,10 @@ export default function LegacyView() {
       if (meResult.error) {
         setLocation("/auth");
         return;
+      }
+
+      if (meResult.data?.user) {
+        setCurrentUserId(meResult.data.user.id);
       }
 
       if (profileResult.data) {
@@ -421,13 +426,20 @@ export default function LegacyView() {
                               )}
                             </div>
                             
-                            <p className={`text-base md:text-lg leading-relaxed text-slate-700 ${idx === 0 ? "first-letter:text-5xl md:first-letter:text-6xl first-letter:font-display first-letter:mr-3 first-letter:float-left first-letter:text-primary first-letter:leading-[0.8]" : ""}`}>
+                            {viewMode === "enhanced" && !hasEnhanced && !isEnhancing && (
+                              <div className="mb-3 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800 flex items-center gap-2">
+                                <Wand2 className="h-4 w-4 shrink-0" />
+                                <span>This memory hasn't been enhanced yet. Click the wand icon to transform it into a polished narrative.</span>
+                              </div>
+                            )}
+                            
+                            <div className={`text-base md:text-lg leading-relaxed ${viewMode === "enhanced" && !hasEnhanced ? "text-slate-500 italic" : "text-slate-700"} ${idx === 0 ? "first-letter:text-5xl md:first-letter:text-6xl first-letter:font-display first-letter:mr-3 first-letter:float-left first-letter:text-primary first-letter:leading-[0.8] first-letter:not-italic" : ""}`}>
                               {isEnhancing ? (
-                                <span className="text-muted-foreground italic">Enhancing your story...</span>
+                                <span className="text-muted-foreground">Enhancing your story...</span>
                               ) : (
                                 getDisplayContent(recording)
                               )}
-                            </p>
+                            </div>
                             
                             {recording.duration && (
                               <div className="my-6 md:my-8 p-4 md:p-6 bg-[#f8f5f2] border border-primary/10 rounded-lg flex flex-col md:flex-row gap-4 md:gap-6 items-center shadow-inner">
@@ -463,7 +475,7 @@ export default function LegacyView() {
                       End of Chapter {chapter.weekId}
                     </p>
 
-                    <FamilyComments chapterId={chapter.weekId} />
+                    <FamilyComments chapterId={chapter.weekId} legacyOwnerId={currentUserId || undefined} />
                   </motion.div>
                 );
               })}
