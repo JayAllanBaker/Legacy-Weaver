@@ -122,6 +122,11 @@ export const api = {
       method: "DELETE",
     }),
 
+  enhanceRecording: (id: number) =>
+    apiCall<{ enhancedNarrative: string }>(`/api/recordings/${id}/enhance`, {
+      method: "POST",
+    }),
+
   // Media
   getMedia: (weekId: number) =>
     apiCall<any[]>(`/api/media/${weekId}`),

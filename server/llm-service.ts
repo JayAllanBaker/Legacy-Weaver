@@ -10,6 +10,11 @@ interface FollowUpResult {
   error?: string;
 }
 
+interface EnhancedNarrativeResult {
+  narrative: string;
+  error?: string;
+}
+
 export class LLMService {
   async transcribe(
     audioData: string | ArrayBuffer,
@@ -379,6 +384,249 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
             { role: "user", content: userMessage },
           ],
           max_tokens: 100,
+          temperature: 0.7,
+        }),
+      });
+
+      if (!response.ok) {
+        return { question: "", error: `Custom endpoint returned ${response.status}` };
+      }
+
+      const result = await response.json();
+      
+      if (result.choices && result.choices[0]?.message?.content) {
+        return { question: result.choices[0].message.content };
+      } else if (result.content && result.content[0]?.text) {
+        return { question: result.content[0].text };
+      } else if (result.response) {
+        return { question: result.response };
+      }
+
+      return { question: "", error: "Unexpected response format from custom endpoint" };
+    } catch (error: any) {
+      return { question: "", error: error.message || "Custom endpoint request failed" };
+    }
+  }
+
+  async enhanceNarrative(
+    transcription: string,
+    context: {
+      userName: string;
+      promptText: string;
+      weekTheme: string;
+      tone?: string;
+      writingGoal?: string;
+    },
+    settings: LLMSettings
+  ): Promise<EnhancedNarrativeResult> {
+    try {
+      const toneGuide = context.tone === "formal" 
+        ? "Use a formal, dignified tone suitable for a memoir."
+        : context.tone === "casual"
+        ? "Use a warm, conversational tone like talking to family."
+        : "Use a heartfelt, personal tone that balances warmth with reflection.";
+
+      const systemPrompt = `You are a skilled memoir writer helping ${context.userName} transform their spoken words into a beautiful written narrative.
+
+The theme of this chapter is: "${context.weekTheme}"
+The original prompt was: "${context.promptText}"
+${context.writingGoal ? `Their goal for this legacy is: ${context.writingGoal}` : ""}
+
+${toneGuide}
+
+Transform the transcription into a polished first-person narrative that:
+1. Preserves the authentic voice and personality of the speaker
+2. Maintains all the important facts, names, dates, and details
+3. Improves flow and readability while keeping the emotional truth
+4. Adds gentle transitions and structure
+5. Fixes any grammatical issues from spoken word
+6. Keeps the same approximate length (don't expand too much)
+
+Write ONLY the enhanced narrative - no introductions, explanations, or meta-commentary.`;
+
+      const useNewConfig = !!settings.chatApiKey;
+      
+      const provider = useNewConfig 
+        ? (settings.chatProvider || "openai")
+        : (settings.provider || "openai");
+      const apiKey = useNewConfig ? settings.chatApiKey : settings.apiKey;
+      const model = useNewConfig 
+        ? (settings.chatModel || "gpt-4o")
+        : (settings.model || "gpt-4o");
+      const endpoint = useNewConfig ? settings.chatEndpoint : settings.customEndpoint;
+      const deploymentName = useNewConfig ? settings.chatDeploymentName : settings.azureDeploymentName;
+      const apiVersion = useNewConfig 
+        ? (settings.chatApiVersion || "2024-12-01-preview")
+        : (settings.azureApiVersion || "2024-12-01-preview");
+
+      let result: FollowUpResult;
+      
+      if (provider === "openai") {
+        result = await this.generateWithOpenAILong(systemPrompt, transcription, apiKey, model);
+      } else if (provider === "azure") {
+        result = await this.generateWithAzureLong(systemPrompt, transcription, apiKey, endpoint, deploymentName, model, apiVersion);
+      } else if (provider === "anthropic") {
+        result = await this.generateWithAnthropicLong(systemPrompt, transcription, apiKey, model);
+      } else if (provider === "custom" && endpoint) {
+        result = await this.generateWithCustomLong(systemPrompt, transcription, apiKey, endpoint, model);
+      } else {
+        return { narrative: "", error: "Invalid chat provider configuration" };
+      }
+
+      if (result.error) {
+        return { narrative: "", error: result.error };
+      }
+      
+      return { narrative: result.question };
+    } catch (error: any) {
+      return { narrative: "", error: error.message || "Failed to enhance narrative" };
+    }
+  }
+
+  private async generateWithOpenAILong(
+    systemPrompt: string,
+    userMessage: string,
+    apiKey: string | null | undefined,
+    model: string
+  ): Promise<FollowUpResult> {
+    if (!apiKey) {
+      return { question: "", error: "OpenAI API key not configured for chat" };
+    }
+
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: model || "gpt-4o",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userMessage },
+        ],
+        max_tokens: 2000,
+        temperature: 0.7,
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      return { question: "", error: error.error?.message || "OpenAI chat request failed" };
+    }
+
+    const result = await response.json();
+    return { question: result.choices[0]?.message?.content || "" };
+  }
+
+  private async generateWithAzureLong(
+    systemPrompt: string,
+    userMessage: string,
+    apiKey: string | null | undefined,
+    endpoint: string | null | undefined,
+    deploymentName: string | null | undefined,
+    model: string,
+    apiVersion: string
+  ): Promise<FollowUpResult> {
+    if (!apiKey) {
+      return { question: "", error: "Azure API key not configured for chat" };
+    }
+    if (!endpoint) {
+      return { question: "", error: "Azure endpoint not configured for chat" };
+    }
+    if (!deploymentName) {
+      return { question: "", error: "Azure deployment name not configured for chat" };
+    }
+
+    let baseEndpoint = endpoint.replace(/\/+$/, "");
+    const openaiIndex = baseEndpoint.indexOf("/openai/");
+    if (openaiIndex > -1) {
+      baseEndpoint = baseEndpoint.substring(0, openaiIndex);
+    }
+    const url = `${baseEndpoint}/openai/deployments/${deploymentName}/chat/completions?api-version=${apiVersion}`;
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-key": apiKey,
+      },
+      body: JSON.stringify({
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userMessage },
+        ],
+        max_tokens: 2000,
+        temperature: 0.7,
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      return { question: "", error: error.error?.message || "Azure chat request failed" };
+    }
+
+    const result = await response.json();
+    return { question: result.choices[0]?.message?.content || "" };
+  }
+
+  private async generateWithAnthropicLong(
+    systemPrompt: string,
+    userMessage: string,
+    apiKey: string | null | undefined,
+    model: string
+  ): Promise<FollowUpResult> {
+    if (!apiKey) {
+      return { question: "", error: "Anthropic API key not configured" };
+    }
+
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: model || "claude-3-5-sonnet-20241022",
+        max_tokens: 2000,
+        system: systemPrompt,
+        messages: [
+          { role: "user", content: userMessage },
+        ],
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      return { question: "", error: error.error?.message || "Anthropic request failed" };
+    }
+
+    const result = await response.json();
+    return { question: result.content[0]?.text || "" };
+  }
+
+  private async generateWithCustomLong(
+    systemPrompt: string,
+    userMessage: string,
+    apiKey: string | null | undefined,
+    endpoint: string,
+    model: string
+  ): Promise<FollowUpResult> {
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(apiKey ? { "Authorization": `Bearer ${apiKey}` } : {}),
+        },
+        body: JSON.stringify({
+          model: model || "default",
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userMessage },
+          ],
+          max_tokens: 2000,
           temperature: 0.7,
         }),
       });

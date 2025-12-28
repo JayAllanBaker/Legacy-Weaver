@@ -367,6 +367,72 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/recordings/:id/enhance", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const id = parseInt(req.params.id);
+      
+      const recordings = await storage.getAllRecordings(user.id);
+      const recording = recordings.find(r => r.id === id);
+      
+      if (!recording) {
+        return res.status(404).json({ error: "Recording not found" });
+      }
+      
+      if (!recording.transcription) {
+        return res.status(400).json({ error: "No transcription to enhance" });
+      }
+
+      const [settings, profile] = await Promise.all([
+        storage.getLLMSettings(user.id),
+        storage.getProfile(user.id),
+      ]);
+
+      if (!settings) {
+        return res.status(400).json({ error: "LLM settings not configured" });
+      }
+
+      const weekThemes: Record<number, string> = {
+        1: "The Why and the Basics",
+        2: "Childhood Home and Early Memories",
+        3: "School and Growing Up",
+        4: "Family Stories and Traditions",
+        5: "Becoming an Adult",
+        6: "Love Story and Marriage",
+        7: "Becoming a Dad",
+        8: "Work, Calling, and Character",
+        9: "Money, Hardship, and Resilience",
+        10: "Faith, Beliefs, and Values",
+        11: "Health, Aging, and Regrets",
+        12: "The Legacy Letter",
+      };
+
+      const result = await llmService.enhanceNarrative(
+        recording.transcription,
+        {
+          userName: profile?.firstName || "User",
+          promptText: recording.promptText || "",
+          weekTheme: weekThemes[recording.weekId] || "Life Story",
+          tone: profile?.tone || undefined,
+          writingGoal: profile?.writingGoal || undefined,
+        },
+        settings
+      );
+
+      if (result.error) {
+        return res.status(500).json({ error: result.error });
+      }
+
+      const updated = await storage.updateRecording(id, user.id, {
+        enhancedNarrative: result.narrative,
+      });
+
+      res.json({ enhancedNarrative: result.narrative });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "Failed to enhance recording" });
+    }
+  });
+
   // Media routes
   app.get("/api/media/:weekId", requireAuth, async (req, res) => {
     try {
