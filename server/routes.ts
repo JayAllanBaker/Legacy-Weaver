@@ -304,6 +304,16 @@ export async function registerRoutes(
   });
 
   // Recording routes
+  app.get("/api/recordings", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const recordings = await storage.getAllRecordings(user.id);
+      res.json(recordings);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch recordings" });
+    }
+  });
+
   app.get("/api/recordings/:weekId", requireAuth, async (req, res) => {
     try {
       const user = req.user as any;

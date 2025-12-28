@@ -39,6 +39,7 @@ export interface IStorage {
   updateWeekProgress(userId: string, weekId: number, isCompleted: boolean): Promise<WeekProgress>;
   
   // Recording operations
+  getAllRecordings(userId: string): Promise<Recording[]>;
   getRecordingsByWeek(userId: string, weekId: number): Promise<Recording[]>;
   createRecording(recording: InsertRecording): Promise<Recording>;
   updateRecording(id: number, userId: string, data: Partial<InsertRecording>): Promise<Recording | undefined>;
@@ -148,6 +149,14 @@ export class PostgresStorage implements IStorage {
   }
 
   // Recording operations
+  async getAllRecordings(userId: string): Promise<Recording[]> {
+    return await db
+      .select()
+      .from(schema.recordings)
+      .where(eq(schema.recordings.userId, userId))
+      .orderBy(schema.recordings.weekId, schema.recordings.promptIndex, desc(schema.recordings.createdAt));
+  }
+
   async getRecordingsByWeek(userId: string, weekId: number): Promise<Recording[]> {
     return await db
       .select()

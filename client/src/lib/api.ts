@@ -102,6 +102,9 @@ export const api = {
   getRecordings: (weekId: number) =>
     apiCall<any[]>(`/api/recordings/${weekId}`),
 
+  getAllRecordings: () =>
+    apiCall<any[]>("/api/recordings"),
+
   createRecording: (data: any) =>
     apiCall<any>("/api/recordings", {
       method: "POST",
