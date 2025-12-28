@@ -3,7 +3,7 @@ import { Link, useRoute, useLocation } from "wouter";
 import { weeks } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Mic, Square, ChevronRight, ChevronLeft, Upload, Save, Play, Pause, RotateCcw, Sparkles, MessageSquare, Loader2, AlertCircle, Edit2, Check, X } from "lucide-react";
+import { Mic, Square, ChevronRight, ChevronLeft, Upload, Save, Play, Pause, RotateCcw, Sparkles, MessageSquare, Loader2, AlertCircle, Edit2, Check, X, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { AnimatePresence, motion } from "framer-motion";
 import { api } from "@/lib/api";
@@ -17,6 +17,7 @@ interface SavedRecording {
   transcription: string | null;
   duration: number | null;
   followUpQuestion: string | null;
+  createdAt?: string;
 }
 
 export default function Session() {
@@ -28,7 +29,6 @@ export default function Session() {
   const [currentPromptIndex, setCurrentPromptIndex] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
-  const [transcription, setTranscription] = useState("");
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [recordings, setRecordings] = useState<{[key: number]: boolean}>({});
   
@@ -37,14 +37,17 @@ export default function Session() {
   const [error, setError] = useState<string | null>(null);
   
   const [savedRecordings, setSavedRecordings] = useState<SavedRecording[]>([]);
-  const [isEditing, setIsEditing] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [editedTranscription, setEditedTranscription] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  const [currentRecordingId, setCurrentRecordingId] = useState<number | null>(null);
+  const [isDeleting, setIsDeleting] = useState<number | null>(null);
   
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  
+  // Get recordings for the current prompt
+  const currentPromptRecordings = savedRecordings.filter(r => r.promptIndex === currentPromptIndex);
 
   const handleMediaUpload = (files: File[]) => {
     toast({
@@ -76,24 +79,14 @@ export default function Session() {
     loadRecordings();
   }, [weekId]);
 
-  // Load saved transcription when prompt changes
+  // Reset editing state when prompt changes
   useEffect(() => {
-    const savedForPrompt = savedRecordings.find(r => r.promptIndex === currentPromptIndex);
-    if (savedForPrompt && savedForPrompt.transcription) {
-      setTranscription(savedForPrompt.transcription);
-      setCurrentRecordingId(savedForPrompt.id);
-      if (savedForPrompt.followUpQuestion) {
-        setFollowUpQuestion(savedForPrompt.followUpQuestion);
-      }
-    } else {
-      setTranscription("");
-      setCurrentRecordingId(null);
-      setFollowUpQuestion(null);
-    }
-    setIsEditing(false);
+    setEditingId(null);
+    setEditedTranscription("");
     setError(null);
     setRecordingTime(0);
-  }, [currentPromptIndex, savedRecordings]);
+    setFollowUpQuestion(null);
+  }, [currentPromptIndex]);
 
   useEffect(() => {
     if (isRecording) {
@@ -181,39 +174,26 @@ export default function Session() {
 
         if (transcribeResult.data?.text) {
           const newTranscription = transcribeResult.data.text;
-          const fullTranscription = transcription ? transcription + "\n\n" + newTranscription : newTranscription;
-          setTranscription(fullTranscription);
           setRecordings(prev => ({...prev, [currentPromptIndex]: true}));
           setIsTranscribing(false);
 
-          // Save or update recording in database
+          // Always create a new recording (each recording is separate)
           try {
-            if (currentRecordingId) {
-              // Update existing recording
-              const updateResult = await api.updateRecording(currentRecordingId, {
-                transcription: fullTranscription,
-                duration: recordingTime,
+            const saveResult = await api.createRecording({
+              weekId,
+              promptIndex: currentPromptIndex,
+              promptText: week.prompts[currentPromptIndex],
+              transcription: newTranscription,
+              duration: recordingTime,
+            });
+            if (saveResult.data) {
+              setSavedRecordings(prev => [...prev, saveResult.data]);
+              toast({
+                title: "Response Saved",
+                description: "Your recording has been transcribed and saved.",
               });
-              if (updateResult.data) {
-                setSavedRecordings(prev => prev.map(r => 
-                  r.id === currentRecordingId ? { ...r, transcription: fullTranscription } : r
-                ));
-              }
-            } else {
-              // Create new recording
-              const saveResult = await api.createRecording({
-                weekId,
-                promptIndex: currentPromptIndex,
-                promptText: week.prompts[currentPromptIndex],
-                transcription: fullTranscription,
-                duration: recordingTime,
-              });
-              if (saveResult.data) {
-                setCurrentRecordingId(saveResult.data.id);
-                setSavedRecordings(prev => [...prev, saveResult.data]);
-              } else if (saveResult.error) {
-                console.error("Failed to save recording:", saveResult.error);
-              }
+            } else if (saveResult.error) {
+              console.error("Failed to save recording:", saveResult.error);
             }
           } catch (saveErr) {
             console.error("Failed to save recording:", saveErr);
@@ -298,31 +278,31 @@ export default function Session() {
     }
   };
 
-  const startEditing = () => {
-    setEditedTranscription(transcription);
-    setIsEditing(true);
+  const startEditing = (recording: SavedRecording) => {
+    setEditingId(recording.id);
+    setEditedTranscription(recording.transcription || "");
   };
 
   const cancelEditing = () => {
-    setIsEditing(false);
+    setEditingId(null);
     setEditedTranscription("");
   };
 
-  const saveEditedTranscription = async () => {
-    if (!currentRecordingId || !editedTranscription.trim()) return;
+  const saveEditedTranscription = async (recordingId: number) => {
+    if (!editedTranscription.trim()) return;
     
     setIsSaving(true);
     try {
-      const result = await api.updateRecording(currentRecordingId, {
+      const result = await api.updateRecording(recordingId, {
         transcription: editedTranscription.trim(),
       });
       
       if (result.data) {
-        setTranscription(editedTranscription.trim());
         setSavedRecordings(prev => prev.map(r => 
-          r.id === currentRecordingId ? { ...r, transcription: editedTranscription.trim() } : r
+          r.id === recordingId ? { ...r, transcription: editedTranscription.trim() } : r
         ));
-        setIsEditing(false);
+        setEditingId(null);
+        setEditedTranscription("");
         toast({
           title: "Saved",
           description: "Your transcription has been updated.",
@@ -343,6 +323,46 @@ export default function Session() {
       });
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const deleteRecording = async (recordingId: number) => {
+    setIsDeleting(recordingId);
+    try {
+      const result = await api.deleteRecording(recordingId);
+      if (result.data?.success) {
+        setSavedRecordings(prev => prev.filter(r => r.id !== recordingId));
+        // Update recordings map if this was the last recording for this prompt
+        const remainingForPrompt = savedRecordings.filter(r => 
+          r.promptIndex === currentPromptIndex && r.id !== recordingId
+        );
+        if (remainingForPrompt.length === 0) {
+          setRecordings(prev => {
+            const updated = { ...prev };
+            delete updated[currentPromptIndex];
+            return updated;
+          });
+        }
+        toast({
+          title: "Deleted",
+          description: "Recording has been removed.",
+        });
+      } else if (result.error) {
+        toast({
+          title: "Error",
+          description: result.error,
+          variant: "destructive",
+        });
+      }
+    } catch (err) {
+      console.error("Failed to delete:", err);
+      toast({
+        title: "Error",
+        description: "Failed to delete recording. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsDeleting(null);
     }
   };
 
@@ -458,125 +478,152 @@ export default function Session() {
           </motion.div>
         )}
 
-        {transcription && (
+        {/* Display all saved recordings for this prompt */}
+        {currentPromptRecordings.length > 0 && (
           <motion.div 
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
-            className="space-y-6"
+            className="space-y-4"
           >
-            <div className="bg-secondary/30 rounded-xl p-6 border border-border/50">
-              <div className="flex justify-between items-center mb-3">
-                 <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Your Answer</h3>
-                 <div className="flex gap-2">
-                    {!isEditing && currentRecordingId && (
-                      <Button 
-                        size="sm" 
-                        variant="ghost" 
-                        className="gap-1 h-7 text-xs"
-                        onClick={startEditing}
-                        data-testid="button-edit-transcription"
-                      >
-                        <Edit2 className="h-3 w-3" /> Edit
-                      </Button>
+            <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
+              Your Responses ({currentPromptRecordings.length})
+            </h3>
+            
+            {currentPromptRecordings.map((recording, index) => (
+              <div key={recording.id} className="bg-secondary/30 rounded-xl p-6 border border-border/50">
+                <div className="flex justify-between items-start mb-3">
+                  <span className="text-xs text-muted-foreground">
+                    Response {index + 1}
+                    {recording.duration && ` • ${formatTime(recording.duration)}`}
+                  </span>
+                  <div className="flex gap-1">
+                    {editingId !== recording.id && (
+                      <>
+                        <Button 
+                          size="sm" 
+                          variant="ghost" 
+                          className="gap-1 h-7 text-xs"
+                          onClick={() => startEditing(recording)}
+                          data-testid={`button-edit-transcription-${recording.id}`}
+                        >
+                          <Edit2 className="h-3 w-3" /> Edit
+                        </Button>
+                        <Button 
+                          size="sm" 
+                          variant="ghost" 
+                          className="gap-1 h-7 text-xs text-destructive hover:text-destructive"
+                          onClick={() => deleteRecording(recording.id)}
+                          disabled={isDeleting === recording.id}
+                          data-testid={`button-delete-transcription-${recording.id}`}
+                        >
+                          {isDeleting === recording.id ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3 w-3" />
+                          )}
+                          Delete
+                        </Button>
+                      </>
                     )}
-                 </div>
-              </div>
-              
-              {isEditing ? (
-                <div className="space-y-3">
-                  <Textarea
-                    value={editedTranscription}
-                    onChange={(e) => setEditedTranscription(e.target.value)}
-                    className="min-h-[200px] font-serif text-lg leading-relaxed resize-none"
-                    placeholder="Edit your transcription..."
-                    data-testid="input-edit-transcription"
-                  />
-                  <div className="flex gap-2 justify-end">
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      onClick={cancelEditing}
-                      disabled={isSaving}
-                      className="gap-1"
-                      data-testid="button-cancel-edit"
-                    >
-                      <X className="h-3 w-3" /> Cancel
-                    </Button>
-                    <Button 
-                      size="sm" 
-                      onClick={saveEditedTranscription}
-                      disabled={isSaving || !editedTranscription.trim()}
-                      className="gap-1"
-                      data-testid="button-save-transcription"
-                    >
-                      {isSaving ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <Check className="h-3 w-3" />
-                      )}
-                      Save
-                    </Button>
                   </div>
                 </div>
-              ) : (
-                <p className="font-serif text-lg leading-relaxed whitespace-pre-wrap text-foreground/90" data-testid="text-transcription">
-                  {transcription}
-                </p>
-              )}
-            </div>
-
-            <AnimatePresence>
-              {isAnalyzing && (
-                <motion.div 
-                   initial={{ opacity: 0, y: 10 }}
-                   animate={{ opacity: 1, y: 0 }}
-                   exit={{ opacity: 0 }}
-                   className="flex items-center gap-3 text-primary font-medium p-4 bg-primary/5 rounded-lg border border-primary/10"
-                >
-                  <Sparkles className="h-5 w-5 animate-pulse" />
-                  <span>Legacy AI is analyzing your story to ask a follow-up...</span>
-                </motion.div>
-              )}
-
-              {followUpQuestion && !isAnalyzing && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="relative"
-                >
-                  <div className="absolute -left-3 top-6 w-6 h-6 bg-background border-l border-t border-primary/20 transform -rotate-45" />
-                  <div className="bg-gradient-to-br from-primary/5 to-primary/10 border border-primary/20 rounded-2xl p-6 md:p-8 ml-0 md:ml-4 shadow-sm">
-                    <div className="flex items-start gap-4">
-                      <div className="h-10 w-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0 shadow-md">
-                        <Sparkles className="h-5 w-5" />
-                      </div>
-                      <div className="space-y-4 flex-1">
-                        <div>
-                           <h3 className="font-display font-bold text-lg text-primary mb-1">Deeper Dive</h3>
-                           <p className="font-serif text-xl italic text-foreground leading-relaxed" data-testid="text-followup">
-                             "{followUpQuestion}"
-                           </p>
-                        </div>
-                        
-                        <div className="flex flex-wrap gap-3">
-                          <Button onClick={() => {
-                            setFollowUpQuestion(null);
-                            startRecording();
-                          }} className="gap-2 shadow-sm bg-primary text-primary-foreground hover:bg-primary/90" data-testid="button-record-answer">
-                            <Mic className="h-4 w-4" /> Record Answer
-                          </Button>
-                          <Button variant="outline" className="gap-2 bg-background/50" onClick={() => setFollowUpQuestion(null)} data-testid="button-skip">
-                            Skip Question
-                          </Button>
-                        </div>
-                      </div>
+                
+                {editingId === recording.id ? (
+                  <div className="space-y-3">
+                    <Textarea
+                      value={editedTranscription}
+                      onChange={(e) => setEditedTranscription(e.target.value)}
+                      className="min-h-[150px] font-serif text-lg leading-relaxed resize-none"
+                      placeholder="Edit your transcription..."
+                      data-testid={`input-edit-transcription-${recording.id}`}
+                    />
+                    <div className="flex gap-2 justify-end">
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        onClick={cancelEditing}
+                        disabled={isSaving}
+                        className="gap-1"
+                        data-testid="button-cancel-edit"
+                      >
+                        <X className="h-3 w-3" /> Cancel
+                      </Button>
+                      <Button 
+                        size="sm" 
+                        onClick={() => saveEditedTranscription(recording.id)}
+                        disabled={isSaving || !editedTranscription.trim()}
+                        className="gap-1"
+                        data-testid="button-save-transcription"
+                      >
+                        {isSaving ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Check className="h-3 w-3" />
+                        )}
+                        Save
+                      </Button>
                     </div>
                   </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                ) : (
+                  <p className="font-serif text-lg leading-relaxed whitespace-pre-wrap text-foreground/90" data-testid={`text-transcription-${recording.id}`}>
+                    {recording.transcription}
+                  </p>
+                )}
+              </div>
+            ))}
           </motion.div>
         )}
+
+        <AnimatePresence>
+          {isAnalyzing && (
+            <motion.div 
+               initial={{ opacity: 0, y: 10 }}
+               animate={{ opacity: 1, y: 0 }}
+               exit={{ opacity: 0 }}
+               className="flex items-center gap-3 text-primary font-medium p-4 bg-primary/5 rounded-lg border border-primary/10"
+            >
+              <Sparkles className="h-5 w-5 animate-pulse" />
+              <span>Legacy AI is analyzing your story to ask a follow-up...</span>
+            </motion.div>
+          )}
+
+          {followUpQuestion && !isAnalyzing && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="relative"
+            >
+              <div className="absolute -left-3 top-6 w-6 h-6 bg-background border-l border-t border-primary/20 transform -rotate-45" />
+              <div className="bg-gradient-to-br from-primary/5 to-primary/10 border border-primary/20 rounded-2xl p-6 md:p-8 ml-0 md:ml-4 shadow-sm">
+                <div className="flex items-start gap-4">
+                  <div className="h-10 w-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0 shadow-md">
+                    <Sparkles className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-4 flex-1">
+                    <div>
+                       <h3 className="font-display font-bold text-lg text-primary mb-1">Deeper Dive</h3>
+                       <p className="font-serif text-xl italic text-foreground leading-relaxed" data-testid="text-followup">
+                         "{followUpQuestion}"
+                       </p>
+                    </div>
+                    
+                    <div className="flex flex-wrap gap-3">
+                      <Button onClick={() => {
+                        setFollowUpQuestion(null);
+                        startRecording();
+                      }} className="gap-2 shadow-sm bg-primary text-primary-foreground hover:bg-primary/90" data-testid="button-record-answer">
+                        <Mic className="h-4 w-4" /> Record Answer
+                      </Button>
+                      <Button variant="outline" className="gap-2 bg-background/50" onClick={() => setFollowUpQuestion(null)} data-testid="button-skip">
+                        Skip Question
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <div className="flex justify-between items-center pt-8 border-t bg-background pb-8">
           <Button 

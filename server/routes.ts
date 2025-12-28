@@ -331,11 +331,29 @@ export async function registerRoutes(
 
   app.put("/api/recordings/:id", requireAuth, async (req, res) => {
     try {
+      const user = req.user as any;
       const id = parseInt(req.params.id);
-      const recording = await storage.updateRecording(id, req.body);
+      const recording = await storage.updateRecording(id, user.id, req.body);
+      if (!recording) {
+        return res.status(404).json({ error: "Recording not found or unauthorized" });
+      }
       res.json(recording);
     } catch (error) {
       res.status(500).json({ error: "Failed to update recording" });
+    }
+  });
+
+  app.delete("/api/recordings/:id", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const id = parseInt(req.params.id);
+      const deleted = await storage.deleteRecording(id, user.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Recording not found or unauthorized" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete recording" });
     }
   });
 

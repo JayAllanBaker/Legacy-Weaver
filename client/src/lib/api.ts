@@ -114,6 +114,11 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
+  deleteRecording: (id: number) =>
+    apiCall<{ success: boolean }>(`/api/recordings/${id}`, {
+      method: "DELETE",
+    }),
+
   // Media
   getMedia: (weekId: number) =>
     apiCall<any[]>(`/api/media/${weekId}`),

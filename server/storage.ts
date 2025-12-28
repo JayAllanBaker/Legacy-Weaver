@@ -41,7 +41,8 @@ export interface IStorage {
   // Recording operations
   getRecordingsByWeek(userId: string, weekId: number): Promise<Recording[]>;
   createRecording(recording: InsertRecording): Promise<Recording>;
-  updateRecording(id: number, data: Partial<InsertRecording>): Promise<Recording | undefined>;
+  updateRecording(id: number, userId: string, data: Partial<InsertRecording>): Promise<Recording | undefined>;
+  deleteRecording(id: number, userId: string): Promise<boolean>;
   
   // Media operations
   getMediaByWeek(userId: string, weekId: number): Promise<Media[]>;
@@ -160,13 +161,21 @@ export class PostgresStorage implements IStorage {
     return newRecording;
   }
 
-  async updateRecording(id: number, data: Partial<InsertRecording>): Promise<Recording | undefined> {
+  async updateRecording(id: number, userId: string, data: Partial<InsertRecording>): Promise<Recording | undefined> {
     const [updated] = await db
       .update(schema.recordings)
       .set(data)
-      .where(eq(schema.recordings.id, id))
+      .where(and(eq(schema.recordings.id, id), eq(schema.recordings.userId, userId)))
       .returning();
     return updated;
+  }
+
+  async deleteRecording(id: number, userId: string): Promise<boolean> {
+    const result = await db
+      .delete(schema.recordings)
+      .where(and(eq(schema.recordings.id, id), eq(schema.recordings.userId, userId)))
+      .returning();
+    return result.length > 0;
   }
 
   // Media operations
