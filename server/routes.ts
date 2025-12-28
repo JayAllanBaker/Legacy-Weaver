@@ -415,6 +415,7 @@ export async function registerRoutes(
           weekTheme: weekThemes[recording.weekId] || "Life Story",
           tone: profile?.tone || undefined,
           writingGoal: profile?.writingGoal || undefined,
+          enhancementPrompt: profile?.enhancementPrompt || undefined,
         },
         settings
       );

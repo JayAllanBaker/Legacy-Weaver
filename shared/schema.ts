@@ -34,6 +34,7 @@ export const profiles = pgTable("profiles", {
   writingGoal: text("writing_goal"),
   focusTopics: text("focus_topics"),
   tone: text("tone"),
+  enhancementPrompt: text("enhancement_prompt"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

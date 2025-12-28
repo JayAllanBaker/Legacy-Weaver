@@ -416,6 +416,7 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
       weekTheme: string;
       tone?: string;
       writingGoal?: string;
+      enhancementPrompt?: string;
     },
     settings: LLMSettings
   ): Promise<EnhancedNarrativeResult> {
@@ -426,12 +427,17 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
         ? "Use a warm, conversational tone like talking to family."
         : "Use a heartfelt, personal tone that balances warmth with reflection.";
 
+      const customStyleSection = context.enhancementPrompt 
+        ? `USER'S STYLE GUIDANCE (FOLLOW THIS CLOSELY):
+${context.enhancementPrompt}`
+        : "";
+
       const systemPrompt = `You are a gifted memoir ghostwriter helping ${context.userName} transform their recorded stories into beautiful, flowing prose for their family legacy book.
 
 CHAPTER THEME: "${context.weekTheme}"
 ORIGINAL PROMPT: "${context.promptText}"
 ${context.writingGoal ? `THEIR LEGACY GOAL: ${context.writingGoal}` : ""}
-
+${customStyleSection ? `\n${customStyleSection}\n` : ""}
 ${toneGuide}
 
 CRITICAL INSTRUCTIONS:

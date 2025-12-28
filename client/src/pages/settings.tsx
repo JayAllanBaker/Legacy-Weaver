@@ -25,6 +25,7 @@ interface Profile {
   writingGoal: string;
   focusTopics: string;
   tone: string;
+  enhancementPrompt: string;
 }
 
 export default function SettingsPage() {
@@ -64,6 +65,7 @@ export default function SettingsPage() {
     writingGoal: "",
     focusTopics: "",
     tone: "",
+    enhancementPrompt: "",
   });
   const [isProfileSaving, setIsProfileSaving] = useState(false);
   
@@ -137,6 +139,7 @@ export default function SettingsPage() {
           writingGoal: profileResult.data.writingGoal || "",
           focusTopics: profileResult.data.focusTopics || "",
           tone: profileResult.data.tone || "",
+          enhancementPrompt: profileResult.data.enhancementPrompt || "",
         });
       }
     } catch (error) {
@@ -209,6 +212,7 @@ export default function SettingsPage() {
         writingGoal: profile.writingGoal,
         focusTopics: profile.focusTopics,
         tone: profile.tone,
+        enhancementPrompt: profile.enhancementPrompt,
       });
 
       if (result.error === "Not authenticated") {
@@ -848,6 +852,27 @@ export default function SettingsPage() {
                         <SelectItem value="Reflective & Deep">Reflective & Deep</SelectItem>
                       </SelectContent>
                     </Select>
+                  </div>
+                </div>
+
+                <div className="border-t pt-6 space-y-4">
+                  <h3 className="font-medium">Enhancement Style Profile</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Define how the AI should enhance your stories. This prompt guides the tone, style, and approach used when transforming your raw recordings into polished narratives.
+                  </p>
+                  <div className="space-y-2">
+                    <Label>Your Enhancement Guidance</Label>
+                    <Textarea 
+                      value={profile.enhancementPrompt}
+                      onChange={(e) => setProfile(p => ({ ...p, enhancementPrompt: e.target.value }))}
+                      placeholder="Example: Write in my voice as a Southern storyteller. Use vivid sensory details. Keep a warm, nostalgic tone. Include humor where appropriate. Focus on emotional connections and life lessons. Avoid formal language - keep it conversational like I'm sitting on the porch sharing stories with family."
+                      rows={6}
+                      className="font-mono text-sm"
+                      data-testid="input-enhancementPrompt"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Leave blank to use the default memoir-style enhancement.
+                    </p>
                   </div>
                 </div>
               </CardContent>
