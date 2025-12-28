@@ -4,7 +4,7 @@ import { weeks } from "@/lib/data";
 import { api } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { CheckCircle2, Circle, Lock, ArrowRight, BookOpen, Settings, LogOut, Eye } from "lucide-react";
+import { CheckCircle2, Circle, Lock, ArrowRight, BookOpen, Settings, LogOut, Eye, FastForward, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ShareDialog } from "@/components/share-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,6 +25,7 @@ export default function Dashboard() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [weekProgress, setWeekProgress] = useState<Record<number, boolean>>({});
   const [isLoading, setIsLoading] = useState(true);
+  const [isAdvancing, setIsAdvancing] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -64,6 +65,22 @@ export default function Dashboard() {
   const handleLogout = async () => {
     await api.logout();
     setLocation("/auth");
+  };
+
+  const advanceToNextWeek = async () => {
+    if (currentWeek > 12 || isAdvancing) return;
+    
+    setIsAdvancing(true);
+    try {
+      const result = await api.updateWeekProgress(currentWeek, true);
+      if (!result.error) {
+        setWeekProgress(prev => ({ ...prev, [currentWeek]: true }));
+      }
+    } catch (error) {
+      console.error("Failed to advance week:", error);
+    } finally {
+      setIsAdvancing(false);
+    }
   };
 
   const completedWeeks = Object.values(weekProgress).filter(Boolean).length;
@@ -198,13 +215,30 @@ export default function Dashboard() {
                     </div>
                   </div>
 
-                  <div className="w-full sm:w-auto">
+                  <div className="w-full sm:w-auto flex flex-col sm:flex-row gap-2">
                     {isCurrent ? (
-                      <Link href={`/session/${week.id}`}>
-                        <Button className="w-full sm:w-auto gap-2 shadow-md" data-testid={`button-start-week-${week.id}`}>
-                          Start Session <ArrowRight className="h-4 w-4" />
+                      <>
+                        <Link href={`/session/${week.id}`}>
+                          <Button className="w-full sm:w-auto gap-2 shadow-md" data-testid={`button-start-week-${week.id}`}>
+                            Start Session <ArrowRight className="h-4 w-4" />
+                          </Button>
+                        </Link>
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          className="w-full sm:w-auto gap-1 text-xs"
+                          onClick={advanceToNextWeek}
+                          disabled={isAdvancing || currentWeek > 12}
+                          data-testid="button-advance-week"
+                        >
+                          {isAdvancing ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <FastForward className="h-3 w-3" />
+                          )}
+                          Skip Week
                         </Button>
-                      </Link>
+                      </>
                     ) : isCompleted ? (
                       <Link href={`/session/${week.id}`}>
                         <Button variant="outline" className="w-full sm:w-auto" data-testid={`button-review-week-${week.id}`}>
