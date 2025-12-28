@@ -249,10 +249,13 @@ export async function registerRoutes(
   app.post("/api/llm-settings", requireAuth, async (req, res) => {
     try {
       const user = req.user as any;
+      console.log("[LLM Settings] Received body:", JSON.stringify(req.body, null, 2));
       const settingsData = insertLLMSettingsSchema.parse({ ...req.body, userId: user.id });
+      console.log("[LLM Settings] Parsed data:", JSON.stringify(settingsData, null, 2));
       const settings = await storage.upsertLLMSettings(settingsData);
       res.json(settings);
     } catch (error) {
+      console.log("[LLM Settings] Error:", error);
       if (error instanceof z.ZodError) {
         return res.status(400).json({ error: error.errors });
       }
