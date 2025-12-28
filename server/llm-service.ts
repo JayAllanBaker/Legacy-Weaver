@@ -535,7 +535,18 @@ Now write this as a beautiful, flowing first-person memoir narrative. Write ONLY
     }
 
     const result = await response.json();
-    return { question: result.choices[0]?.message?.content || "" };
+    const content = result.choices[0]?.message?.content || "";
+    
+    if (!content && result.choices[0]?.finish_reason === "content_filter") {
+      return { question: "", error: "Content was filtered by the AI service. Please try rephrasing." };
+    }
+    
+    if (!content) {
+      console.log("Empty OpenAI response:", JSON.stringify(result));
+      return { question: "", error: "AI returned an empty response. Please try again." };
+    }
+    
+    return { question: content };
   }
 
   private async generateWithAzureLong(
