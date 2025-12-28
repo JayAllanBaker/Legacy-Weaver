@@ -3,12 +3,21 @@ import { Link, useRoute, useLocation } from "wouter";
 import { weeks } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Mic, Square, ChevronRight, ChevronLeft, Upload, Save, Play, Pause, RotateCcw, Sparkles, MessageSquare, Loader2, AlertCircle } from "lucide-react";
+import { Mic, Square, ChevronRight, ChevronLeft, Upload, Save, Play, Pause, RotateCcw, Sparkles, MessageSquare, Loader2, AlertCircle, Edit2, Check, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { AnimatePresence, motion } from "framer-motion";
 import { api } from "@/lib/api";
 import { MediaUploader } from "@/components/media-uploader";
 import { toast } from "@/hooks/use-toast";
+import { Textarea } from "@/components/ui/textarea";
+
+interface SavedRecording {
+  id: number;
+  promptIndex: number;
+  transcription: string | null;
+  duration: number | null;
+  followUpQuestion: string | null;
+}
 
 export default function Session() {
   const [, params] = useRoute("/session/:id");
@@ -27,6 +36,12 @@ export default function Session() {
   const [followUpQuestion, setFollowUpQuestion] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   
+  const [savedRecordings, setSavedRecordings] = useState<SavedRecording[]>([]);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedTranscription, setEditedTranscription] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [currentRecordingId, setCurrentRecordingId] = useState<number | null>(null);
+  
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -37,6 +52,48 @@ export default function Session() {
       description: `Successfully added ${files.length} photos to this chapter.`,
     });
   };
+
+  // Load saved recordings on mount
+  useEffect(() => {
+    const loadRecordings = async () => {
+      try {
+        const result = await api.getRecordings(weekId);
+        if (result.data) {
+          setSavedRecordings(result.data);
+          // Mark which prompts have recordings
+          const recordingsMap: {[key: number]: boolean} = {};
+          result.data.forEach((r: SavedRecording) => {
+            if (r.transcription) {
+              recordingsMap[r.promptIndex] = true;
+            }
+          });
+          setRecordings(recordingsMap);
+        }
+      } catch (err) {
+        console.error("Failed to load recordings:", err);
+      }
+    };
+    loadRecordings();
+  }, [weekId]);
+
+  // Load saved transcription when prompt changes
+  useEffect(() => {
+    const savedForPrompt = savedRecordings.find(r => r.promptIndex === currentPromptIndex);
+    if (savedForPrompt && savedForPrompt.transcription) {
+      setTranscription(savedForPrompt.transcription);
+      setCurrentRecordingId(savedForPrompt.id);
+      if (savedForPrompt.followUpQuestion) {
+        setFollowUpQuestion(savedForPrompt.followUpQuestion);
+      }
+    } else {
+      setTranscription("");
+      setCurrentRecordingId(null);
+      setFollowUpQuestion(null);
+    }
+    setIsEditing(false);
+    setError(null);
+    setRecordingTime(0);
+  }, [currentPromptIndex, savedRecordings]);
 
   useEffect(() => {
     if (isRecording) {
@@ -124,21 +181,39 @@ export default function Session() {
 
         if (transcribeResult.data?.text) {
           const newTranscription = transcribeResult.data.text;
-          setTranscription((prev) => prev ? prev + "\n\n" + newTranscription : newTranscription);
+          const fullTranscription = transcription ? transcription + "\n\n" + newTranscription : newTranscription;
+          setTranscription(fullTranscription);
           setRecordings(prev => ({...prev, [currentPromptIndex]: true}));
           setIsTranscribing(false);
 
-          // Save recording to database
+          // Save or update recording in database
           try {
-            const saveResult = await api.createRecording({
-              weekId,
-              promptIndex: currentPromptIndex,
-              promptText: week.prompts[currentPromptIndex],
-              transcription: newTranscription,
-              duration: recordingTime,
-            });
-            if (saveResult.error) {
-              console.error("Failed to save recording:", saveResult.error);
+            if (currentRecordingId) {
+              // Update existing recording
+              const updateResult = await api.updateRecording(currentRecordingId, {
+                transcription: fullTranscription,
+                duration: recordingTime,
+              });
+              if (updateResult.data) {
+                setSavedRecordings(prev => prev.map(r => 
+                  r.id === currentRecordingId ? { ...r, transcription: fullTranscription } : r
+                ));
+              }
+            } else {
+              // Create new recording
+              const saveResult = await api.createRecording({
+                weekId,
+                promptIndex: currentPromptIndex,
+                promptText: week.prompts[currentPromptIndex],
+                transcription: fullTranscription,
+                duration: recordingTime,
+              });
+              if (saveResult.data) {
+                setCurrentRecordingId(saveResult.data.id);
+                setSavedRecordings(prev => [...prev, saveResult.data]);
+              } else if (saveResult.error) {
+                console.error("Failed to save recording:", saveResult.error);
+              }
             }
           } catch (saveErr) {
             console.error("Failed to save recording:", saveErr);
@@ -212,20 +287,62 @@ export default function Session() {
   const nextPrompt = () => {
     if (currentPromptIndex < week.prompts.length - 1) {
       setCurrentPromptIndex(prev => prev + 1);
-      setTranscription(""); 
-      setRecordingTime(0);
-      setFollowUpQuestion(null);
-      setError(null);
+      // transcription, followUp, error, and recordingTime are handled by useEffect
     }
   };
 
   const prevPrompt = () => {
     if (currentPromptIndex > 0) {
       setCurrentPromptIndex(prev => prev - 1);
-      setTranscription("");
-      setRecordingTime(0);
-      setFollowUpQuestion(null);
-      setError(null);
+      // transcription, followUp, error, and recordingTime are handled by useEffect
+    }
+  };
+
+  const startEditing = () => {
+    setEditedTranscription(transcription);
+    setIsEditing(true);
+  };
+
+  const cancelEditing = () => {
+    setIsEditing(false);
+    setEditedTranscription("");
+  };
+
+  const saveEditedTranscription = async () => {
+    if (!currentRecordingId || !editedTranscription.trim()) return;
+    
+    setIsSaving(true);
+    try {
+      const result = await api.updateRecording(currentRecordingId, {
+        transcription: editedTranscription.trim(),
+      });
+      
+      if (result.data) {
+        setTranscription(editedTranscription.trim());
+        setSavedRecordings(prev => prev.map(r => 
+          r.id === currentRecordingId ? { ...r, transcription: editedTranscription.trim() } : r
+        ));
+        setIsEditing(false);
+        toast({
+          title: "Saved",
+          description: "Your transcription has been updated.",
+        });
+      } else if (result.error) {
+        toast({
+          title: "Error",
+          description: result.error,
+          variant: "destructive",
+        });
+      }
+    } catch (err) {
+      console.error("Failed to save:", err);
+      toast({
+        title: "Error",
+        description: "Failed to save changes. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -351,12 +468,61 @@ export default function Session() {
               <div className="flex justify-between items-center mb-3">
                  <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Your Answer</h3>
                  <div className="flex gap-2">
-                    <Button size="icon" variant="ghost" className="h-6 w-6"><Play className="h-3 w-3" /></Button>
+                    {!isEditing && currentRecordingId && (
+                      <Button 
+                        size="sm" 
+                        variant="ghost" 
+                        className="gap-1 h-7 text-xs"
+                        onClick={startEditing}
+                        data-testid="button-edit-transcription"
+                      >
+                        <Edit2 className="h-3 w-3" /> Edit
+                      </Button>
+                    )}
                  </div>
               </div>
-              <p className="font-serif text-lg leading-relaxed whitespace-pre-wrap text-foreground/90" data-testid="text-transcription">
-                {transcription}
-              </p>
+              
+              {isEditing ? (
+                <div className="space-y-3">
+                  <Textarea
+                    value={editedTranscription}
+                    onChange={(e) => setEditedTranscription(e.target.value)}
+                    className="min-h-[200px] font-serif text-lg leading-relaxed resize-none"
+                    placeholder="Edit your transcription..."
+                    data-testid="input-edit-transcription"
+                  />
+                  <div className="flex gap-2 justify-end">
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={cancelEditing}
+                      disabled={isSaving}
+                      className="gap-1"
+                      data-testid="button-cancel-edit"
+                    >
+                      <X className="h-3 w-3" /> Cancel
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      onClick={saveEditedTranscription}
+                      disabled={isSaving || !editedTranscription.trim()}
+                      className="gap-1"
+                      data-testid="button-save-transcription"
+                    >
+                      {isSaving ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Check className="h-3 w-3" />
+                      )}
+                      Save
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <p className="font-serif text-lg leading-relaxed whitespace-pre-wrap text-foreground/90" data-testid="text-transcription">
+                  {transcription}
+                </p>
+              )}
             </div>
 
             <AnimatePresence>
