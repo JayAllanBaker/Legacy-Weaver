@@ -191,8 +191,21 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
       baseEndpoint = baseEndpoint.substring(0, openaiIndex);
     }
     
-    // Use newer API version for transcription
-    const transcriptionApiVersion = apiVersion || "2025-03-01-preview";
+    // Validate API version - must be a real Azure API version, not a future date
+    // Known working versions for transcription: 2024-12-01-preview, 2024-10-21, 2024-06-01
+    const validApiVersions = ["2024-12-01-preview", "2024-10-21", "2024-06-01", "2024-02-15-preview"];
+    let transcriptionApiVersion = apiVersion || "2024-12-01-preview";
+    
+    // If the provided version is a future date or invalid, use the latest known working version
+    if (!validApiVersions.some(v => transcriptionApiVersion.includes(v.split("-")[0]))) {
+      // Check if it's a future date (year > 2024 for most)
+      const yearMatch = transcriptionApiVersion.match(/^(\d{4})/);
+      if (yearMatch && parseInt(yearMatch[1]) > 2024) {
+        console.log(`[Azure Transcription] Invalid future API version ${transcriptionApiVersion}, using 2024-12-01-preview`);
+        transcriptionApiVersion = "2024-12-01-preview";
+      }
+    }
+    
     const url = `${baseEndpoint}/openai/deployments/${deploymentName}/audio/transcriptions?api-version=${transcriptionApiVersion}`;
 
     console.log(`[Azure Transcription] URL: ${url}`);
