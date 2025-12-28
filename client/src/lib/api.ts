@@ -128,6 +128,9 @@ export const api = {
     }),
 
   // Media
+  getAllMedia: () =>
+    apiCall<any[]>("/api/media"),
+
   getMedia: (weekId: number) =>
     apiCall<any[]>(`/api/media/${weekId}`),
 

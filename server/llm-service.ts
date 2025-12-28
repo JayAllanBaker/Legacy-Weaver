@@ -426,23 +426,34 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
         ? "Use a warm, conversational tone like talking to family."
         : "Use a heartfelt, personal tone that balances warmth with reflection.";
 
-      const systemPrompt = `You are a skilled memoir writer helping ${context.userName} transform their spoken words into a beautiful written narrative.
+      const systemPrompt = `You are a gifted memoir ghostwriter helping ${context.userName} transform their recorded stories into beautiful, flowing prose for their family legacy book.
 
-The theme of this chapter is: "${context.weekTheme}"
-The original prompt was: "${context.promptText}"
-${context.writingGoal ? `Their goal for this legacy is: ${context.writingGoal}` : ""}
+CHAPTER THEME: "${context.weekTheme}"
+ORIGINAL PROMPT: "${context.promptText}"
+${context.writingGoal ? `THEIR LEGACY GOAL: ${context.writingGoal}` : ""}
 
 ${toneGuide}
 
-Transform the transcription into a polished first-person narrative that:
-1. Preserves the authentic voice and personality of the speaker
-2. Maintains all the important facts, names, dates, and details
-3. Improves flow and readability while keeping the emotional truth
-4. Adds gentle transitions and structure
-5. Fixes any grammatical issues from spoken word
-6. Keeps the same approximate length (don't expand too much)
+CRITICAL INSTRUCTIONS:
+- Write as a SINGLE FLOWING FIRST-PERSON NARRATIVE - like a chapter from a memoir
+- DO NOT use any Q&A format, bullet points, or interview-style back-and-forth
+- DO NOT include questions, prompts, or "Q:" / "A:" markers
+- If the input contains questions and answers, MERGE them into smooth narrative paragraphs
+- Write in ${context.userName}'s voice, using "I" and "my" throughout
+- Create natural paragraph breaks for pacing and readability
+- Add sensory details and emotional depth where appropriate
+- Use descriptive language that brings memories to life
+- Include proper dialogue formatting when quoting others
+- Preserve ALL important facts, names, dates, places, and specific details
 
-Write ONLY the enhanced narrative - no introductions, explanations, or meta-commentary.`;
+STYLE GUIDANCE:
+- Open with a compelling hook that draws readers in
+- Use transitions like "I remember...", "Looking back...", "Those days..."
+- Let the narrative breathe - vary sentence length and structure
+- End with a reflective note that ties the memory together
+- This should read like a treasured family story, not an interview transcript
+
+OUTPUT: Write ONLY the enhanced narrative. No titles, headers, explanations, or meta-commentary.`;
 
       const useNewConfig = !!settings.chatApiKey;
       
@@ -459,16 +470,24 @@ Write ONLY the enhanced narrative - no introductions, explanations, or meta-comm
         ? (settings.chatApiVersion || "2024-12-01-preview")
         : (settings.azureApiVersion || "2024-12-01-preview");
 
+      const userMessage = `Here is the raw transcription to transform into a flowing memoir narrative. Remember: NO questions, NO Q&A format, NO bullet points - write as a single flowing first-person story.
+
+---TRANSCRIPTION START---
+${transcription}
+---TRANSCRIPTION END---
+
+Now write this as a beautiful, flowing first-person memoir narrative. Write ONLY the narrative, nothing else.`;
+
       let result: FollowUpResult;
       
       if (provider === "openai") {
-        result = await this.generateWithOpenAILong(systemPrompt, transcription, apiKey, model);
+        result = await this.generateWithOpenAILong(systemPrompt, userMessage, apiKey, model);
       } else if (provider === "azure") {
-        result = await this.generateWithAzureLong(systemPrompt, transcription, apiKey, endpoint, deploymentName, model, apiVersion);
+        result = await this.generateWithAzureLong(systemPrompt, userMessage, apiKey, endpoint, deploymentName, model, apiVersion);
       } else if (provider === "anthropic") {
-        result = await this.generateWithAnthropicLong(systemPrompt, transcription, apiKey, model);
+        result = await this.generateWithAnthropicLong(systemPrompt, userMessage, apiKey, model);
       } else if (provider === "custom" && endpoint) {
-        result = await this.generateWithCustomLong(systemPrompt, transcription, apiKey, endpoint, model);
+        result = await this.generateWithCustomLong(systemPrompt, userMessage, apiKey, endpoint, model);
       } else {
         return { narrative: "", error: "Invalid chat provider configuration" };
       }
@@ -505,7 +524,7 @@ Write ONLY the enhanced narrative - no introductions, explanations, or meta-comm
           { role: "system", content: systemPrompt },
           { role: "user", content: userMessage },
         ],
-        max_tokens: 2000,
+        max_tokens: 4000,
         temperature: 0.7,
       }),
     });
@@ -556,7 +575,7 @@ Write ONLY the enhanced narrative - no introductions, explanations, or meta-comm
           { role: "system", content: systemPrompt },
           { role: "user", content: userMessage },
         ],
-        max_tokens: 2000,
+        max_tokens: 4000,
         temperature: 0.7,
       }),
     });
@@ -589,7 +608,7 @@ Write ONLY the enhanced narrative - no introductions, explanations, or meta-comm
       },
       body: JSON.stringify({
         model: model || "claude-3-5-sonnet-20241022",
-        max_tokens: 2000,
+        max_tokens: 4000,
         system: systemPrompt,
         messages: [
           { role: "user", content: userMessage },
@@ -626,7 +645,7 @@ Write ONLY the enhanced narrative - no introductions, explanations, or meta-comm
             { role: "system", content: systemPrompt },
             { role: "user", content: userMessage },
           ],
-          max_tokens: 2000,
+          max_tokens: 4000,
           temperature: 0.7,
         }),
       });

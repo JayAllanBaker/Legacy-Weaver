@@ -46,6 +46,7 @@ export interface IStorage {
   deleteRecording(id: number, userId: string): Promise<boolean>;
   
   // Media operations
+  getAllMedia(userId: string): Promise<Media[]>;
   getMediaByWeek(userId: string, weekId: number): Promise<Media[]>;
   createMedia(media: InsertMedia): Promise<Media>;
   
@@ -188,6 +189,14 @@ export class PostgresStorage implements IStorage {
   }
 
   // Media operations
+  async getAllMedia(userId: string): Promise<Media[]> {
+    return await db
+      .select()
+      .from(schema.media)
+      .where(eq(schema.media.userId, userId))
+      .orderBy(desc(schema.media.createdAt));
+  }
+
   async getMediaByWeek(userId: string, weekId: number): Promise<Media[]> {
     return await db
       .select()

@@ -434,6 +434,16 @@ export async function registerRoutes(
   });
 
   // Media routes
+  app.get("/api/media", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const media = await storage.getAllMedia(user.id);
+      res.json(media);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch media" });
+    }
+  });
+
   app.get("/api/media/:weekId", requireAuth, async (req, res) => {
     try {
       const user = req.user as any;

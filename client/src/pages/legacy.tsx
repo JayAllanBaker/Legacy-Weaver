@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, BookOpen, ChevronDown, PlayCircle, Quote, Sparkles, Clock, Mic, Wand2, FileText, Loader2, RefreshCw } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronDown, PlayCircle, Quote, Sparkles, Clock, Mic, Wand2, FileText, Loader2, RefreshCw, Image } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -28,16 +28,28 @@ interface Profile {
   nickname?: string;
 }
 
+interface MediaItem {
+  id: number;
+  weekId: number | null;
+  promptIndex: number | null;
+  fileName: string;
+  fileUrl: string;
+  fileType: string;
+  caption: string | null;
+}
+
 interface ChapterContent {
   weekId: number;
   title: string;
   recordings: Recording[];
+  media: MediaItem[];
 }
 
 export default function LegacyView() {
   const [, setLocation] = useLocation();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [recordings, setRecordings] = useState<Recording[]>([]);
+  const [media, setMedia] = useState<MediaItem[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"raw" | "enhanced">("enhanced");
@@ -50,10 +62,11 @@ export default function LegacyView() {
 
   const loadData = async () => {
     try {
-      const [meResult, profileResult, recordingsResult] = await Promise.all([
+      const [meResult, profileResult, recordingsResult, mediaResult] = await Promise.all([
         api.me(),
         api.getProfile(),
         api.getAllRecordings(),
+        api.getAllMedia(),
       ]);
 
       if (meResult.error) {
@@ -71,6 +84,10 @@ export default function LegacyView() {
 
       if (recordingsResult.data) {
         setRecordings(recordingsResult.data);
+      }
+
+      if (mediaResult.data) {
+        setMedia(mediaResult.data);
       }
     } catch (error) {
       console.error("Failed to load legacy data:", error);
@@ -134,8 +151,9 @@ export default function LegacyView() {
       weekId: week.id,
       title: week.title,
       recordings: recordings.filter(r => r.weekId === week.id && r.transcription),
+      media: media.filter(m => m.weekId === week.id && m.fileType.startsWith("image/")),
     }))
-    .filter(chapter => chapter.recordings.length > 0);
+    .filter(chapter => chapter.recordings.length > 0 || chapter.media.length > 0);
 
   const totalRecordings = recordings.filter(r => r.transcription).length;
   const totalMinutes = recordings.reduce((sum, r) => sum + (r.duration || 0), 0) / 60;
@@ -470,6 +488,41 @@ export default function LegacyView() {
                         );
                       })}
                     </div>
+
+                    {chapter.media.length > 0 && (
+                      <div className="mt-12 pt-8 border-t border-slate-200">
+                        <div className="flex items-center gap-2 mb-6">
+                          <Image className="h-5 w-5 text-primary/60" />
+                          <h3 className="font-display font-bold text-xl text-slate-800">
+                            Photo Memories
+                          </h3>
+                        </div>
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                          {chapter.media.map((item) => (
+                            <motion.div
+                              key={item.id}
+                              initial={{ opacity: 0, scale: 0.95 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              className="relative group overflow-hidden rounded-lg shadow-md"
+                              data-testid={`photo-${item.id}`}
+                            >
+                              <img
+                                src={item.fileUrl}
+                                alt={item.caption || item.fileName}
+                                className="w-full h-48 object-cover transition-transform duration-300 group-hover:scale-105"
+                              />
+                              {item.caption && (
+                                <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-3">
+                                  <p className="text-white text-sm font-sans">
+                                    {item.caption}
+                                  </p>
+                                </div>
+                              )}
+                            </motion.div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     <p className="text-center text-muted-foreground italic font-sans text-sm mt-16 md:mt-24">
                       End of Chapter {chapter.weekId}
