@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, BookOpen, ChevronDown, PlayCircle, Quote, Sparkles, Clock, Mic, Wand2, FileText, Loader2, RefreshCw, Image } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronDown, PlayCircle, Quote, Sparkles, Clock, Mic, Wand2, FileText, Loader2, RefreshCw, Image, Download } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -54,6 +54,7 @@ export default function LegacyView() {
   const [isLoading, setIsLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"raw" | "enhanced">("enhanced");
   const [enhancingIds, setEnhancingIds] = useState<Set<number>>(new Set());
+  const [isDownloadingPDF, setIsDownloadingPDF] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -141,6 +142,33 @@ export default function LegacyView() {
     
     for (const recording of toEnhance) {
       await enhanceRecording(recording.id);
+    }
+  };
+
+  const handleDownloadPDF = async () => {
+    setIsDownloadingPDF(true);
+    try {
+      const result = await api.downloadPDF();
+      if (result.error) {
+        toast({
+          title: "Download failed",
+          description: result.error,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "PDF Downloaded",
+          description: "Your legacy has been exported as a PDF.",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Download failed",
+        description: "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsDownloadingPDF(false);
     }
   };
 
@@ -281,16 +309,33 @@ export default function LegacyView() {
                   </p>
                 </div>
                 
-                <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "raw" | "enhanced")} className="w-full md:w-auto">
-                  <TabsList className="grid w-full grid-cols-2 md:w-[280px]">
-                    <TabsTrigger value="raw" className="gap-2" data-testid="tab-raw">
-                      <FileText className="h-4 w-4" /> Raw
-                    </TabsTrigger>
-                    <TabsTrigger value="enhanced" className="gap-2" data-testid="tab-enhanced">
-                      <Wand2 className="h-4 w-4" /> Enhanced
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
+                <div className="flex flex-col sm:flex-row items-center gap-3">
+                  <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "raw" | "enhanced")} className="w-full md:w-auto">
+                    <TabsList className="grid w-full grid-cols-2 md:w-[280px]">
+                      <TabsTrigger value="raw" className="gap-2" data-testid="tab-raw">
+                        <FileText className="h-4 w-4" /> Raw
+                      </TabsTrigger>
+                      <TabsTrigger value="enhanced" className="gap-2" data-testid="tab-enhanced">
+                        <Wand2 className="h-4 w-4" /> Enhanced
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                  
+                  <Button
+                    variant="outline"
+                    onClick={handleDownloadPDF}
+                    disabled={isDownloadingPDF || chaptersWithContent.length === 0}
+                    className="gap-2 whitespace-nowrap"
+                    data-testid="button-download-pdf"
+                  >
+                    {isDownloadingPDF ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Download className="h-4 w-4" />
+                    )}
+                    Export PDF
+                  </Button>
+                </div>
               </div>
               
               {viewMode === "enhanced" && enhancedCount < totalRecordings && (

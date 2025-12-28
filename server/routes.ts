@@ -7,6 +7,7 @@ import { Strategy as LocalStrategy } from "passport-local";
 import session from "express-session";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import PDFDocument from "pdfkit";
 import { insertUserSchema, insertProfileSchema, insertLLMSettingsSchema, insertRecordingSchema, insertMediaSchema, insertFamilyMemberSchema, insertCommentSchema } from "@shared/schema";
 import { z } from "zod";
 
@@ -609,6 +610,166 @@ export async function registerRoutes(
       res.json(result);
     } catch (error) {
       res.status(500).json({ error: "Failed to generate follow-up question" });
+    }
+  });
+
+  // PDF Export endpoint
+  app.get("/api/export/pdf", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      
+      // Fetch all data before sending headers
+      const [profile, recordings] = await Promise.all([
+        storage.getProfile(user.id),
+        storage.getAllRecordings(user.id),
+      ]);
+
+      const weekThemes: Record<number, string> = {
+        1: "The Why and the Basics",
+        2: "Childhood Home and Early Memories",
+        3: "School and Growing Up",
+        4: "Family Stories and Traditions",
+        5: "Becoming an Adult",
+        6: "Love Story and Marriage",
+        7: "Becoming a Dad",
+        8: "Work, Calling, and Character",
+        9: "Money, Hardship, and Resilience",
+        10: "Faith, Beliefs, and Values",
+        11: "Health, Aging, and Regrets",
+        12: "The Legacy Letter",
+      };
+
+      // Group recordings by week
+      const recordingsByWeek = new Map<number, typeof recordings>();
+      for (const rec of recordings) {
+        if (rec.transcription || rec.enhancedNarrative) {
+          const existing = recordingsByWeek.get(rec.weekId) || [];
+          existing.push(rec);
+          recordingsByWeek.set(rec.weekId, existing);
+        }
+      }
+
+      // Create PDF document
+      const doc = new PDFDocument({
+        size: "letter",
+        margins: { top: 72, bottom: 72, left: 72, right: 72 },
+        info: {
+          Title: `${profile?.firstName || "My"} Legacy`,
+          Author: `${profile?.firstName || ""} ${profile?.lastName || ""}`.trim(),
+        },
+      });
+
+      // Set response headers
+      const fileName = `${profile?.firstName || "My"}_Legacy_${new Date().toISOString().split("T")[0]}.pdf`;
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+      
+      // Create a promise that resolves when the PDF stream finishes
+      const streamFinished = new Promise<void>((resolve, reject) => {
+        doc.on("end", resolve);
+        doc.on("error", reject);
+      });
+      
+      doc.pipe(res);
+
+      // Title page
+      doc.fontSize(36).font("Helvetica-Bold");
+      doc.moveDown(6);
+      doc.text(`${profile?.firstName || "My"} Legacy`, { align: "center" });
+      doc.moveDown(1);
+      doc.fontSize(16).font("Helvetica");
+      doc.text("A Collection of Life Stories", { align: "center" });
+      doc.moveDown(2);
+      doc.fontSize(12).font("Helvetica-Oblique");
+      doc.text(`Created ${new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}`, { align: "center" });
+
+      // Chapters
+      const sortedWeeks = Array.from(recordingsByWeek.keys()).sort((a, b) => a - b);
+      
+      for (const weekId of sortedWeeks) {
+        const weekRecordings = recordingsByWeek.get(weekId) || [];
+        if (weekRecordings.length === 0) continue;
+
+        doc.addPage();
+
+        // Chapter title
+        doc.fontSize(12).font("Helvetica-Bold").fillColor("#666666");
+        doc.text(`CHAPTER ${weekId}`, { align: "center" });
+        doc.moveDown(0.5);
+        doc.fontSize(24).font("Helvetica-Bold").fillColor("#000000");
+        doc.text(weekThemes[weekId] || `Chapter ${weekId}`, { align: "center" });
+        doc.moveDown(1);
+
+        // Decorative line
+        const centerX = doc.page.width / 2;
+        doc.moveTo(centerX - 50, doc.y).lineTo(centerX + 50, doc.y).stroke("#cccccc");
+        doc.moveDown(1.5);
+
+        // Content
+        for (let i = 0; i < weekRecordings.length; i++) {
+          const rec = weekRecordings[i];
+          const content = rec.enhancedNarrative || rec.transcription || "";
+          
+          if (!content) continue;
+
+          // Check if we need a new page
+          if (doc.y > doc.page.height - 150) {
+            doc.addPage();
+          }
+
+          // Prompt as section header (if exists)
+          if (rec.promptText) {
+            doc.fontSize(10).font("Helvetica-Oblique").fillColor("#888888");
+            doc.text(rec.promptText, { align: "left" });
+            doc.moveDown(0.5);
+          }
+
+          // Story content
+          doc.fontSize(11).font("Helvetica").fillColor("#333333");
+          
+          // Split into paragraphs and render
+          const paragraphs = content.split(/\n\n+/);
+          for (let p = 0; p < paragraphs.length; p++) {
+            const para = paragraphs[p].trim();
+            if (!para) continue;
+            
+            doc.text(para, {
+              align: "justify",
+              lineGap: 4,
+            });
+            doc.moveDown(0.8);
+          }
+
+          // Add some space between recordings
+          if (i < weekRecordings.length - 1) {
+            doc.moveDown(0.5);
+          }
+        }
+
+        // End of chapter marker
+        doc.moveDown(1);
+        doc.fontSize(10).font("Helvetica-Oblique").fillColor("#999999");
+        doc.text(`— End of Chapter ${weekId} —`, { align: "center" });
+      }
+
+      // Final page
+      doc.addPage();
+      doc.moveDown(8);
+      doc.fontSize(14).font("Helvetica-Oblique").fillColor("#666666");
+      doc.text("Your story continues...", { align: "center" });
+      doc.moveDown(2);
+      doc.fontSize(10).font("Helvetica").fillColor("#999999");
+      doc.text("Generated with Legacy - Preserving stories for generations to come", { align: "center" });
+
+      doc.end();
+      
+      // Wait for the stream to finish before returning
+      await streamFinished;
+    } catch (error: any) {
+      console.error("PDF generation error:", error);
+      if (!res.headersSent) {
+        res.status(500).json({ error: error.message || "Failed to generate PDF" });
+      }
     }
   });
 

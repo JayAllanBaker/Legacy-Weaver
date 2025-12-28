@@ -188,4 +188,33 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ prompt, transcription, weekTheme }),
     }),
+
+  // Export
+  downloadPDF: async () => {
+    try {
+      const response = await fetch("/api/export/pdf", {
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        return { error: error.error || "Failed to download PDF" };
+      }
+      const blob = await response.blob();
+      const contentDisposition = response.headers.get("Content-Disposition");
+      const fileName = contentDisposition?.match(/filename="(.+)"/)?.[1] || "Legacy.pdf";
+      
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+      
+      return { data: { success: true } };
+    } catch (error) {
+      return { error: "Failed to download PDF" };
+    }
+  },
 };
