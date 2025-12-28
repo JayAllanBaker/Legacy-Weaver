@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, BookOpen, ChevronDown, PlayCircle, Quote, Sparkles, Clock, Mic } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronDown, PlayCircle, Quote, Sparkles, Clock, Mic, Wand2, FileText, Loader2, RefreshCw } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToast } from "@/hooks/use-toast";
 import heroImage from "@assets/generated_images/warm_sunlit_library_with_leather_journal.png";
 import { weeks } from "@/lib/data";
 import { api } from "@/lib/api";
@@ -15,6 +17,7 @@ interface Recording {
   promptIndex: number;
   promptText: string;
   transcription: string | null;
+  enhancedNarrative: string | null;
   duration: number | null;
   createdAt: string;
 }
@@ -36,7 +39,9 @@ export default function LegacyView() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [recordings, setRecordings] = useState<Recording[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [expandedChapter, setExpandedChapter] = useState<number | null>(null);
+  const [viewMode, setViewMode] = useState<"raw" | "enhanced">("enhanced");
+  const [enhancingIds, setEnhancingIds] = useState<Set<number>>(new Set());
+  const { toast } = useToast();
 
   useEffect(() => {
     loadData();
@@ -69,6 +74,54 @@ export default function LegacyView() {
     }
   };
 
+  const enhanceRecording = async (recordingId: number) => {
+    setEnhancingIds(prev => new Set(prev).add(recordingId));
+    
+    try {
+      const result = await api.enhanceRecording(recordingId);
+      
+      if (result.error) {
+        toast({
+          title: "Enhancement failed",
+          description: result.error,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      setRecordings(prev => prev.map(r => 
+        r.id === recordingId 
+          ? { ...r, enhancedNarrative: result.data?.enhancedNarrative || null }
+          : r
+      ));
+
+      toast({
+        title: "Story enhanced",
+        description: "Your narrative has been beautifully rewritten.",
+      });
+    } catch (error) {
+      toast({
+        title: "Enhancement failed",
+        description: "Please check your AI settings and try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setEnhancingIds(prev => {
+        const next = new Set(prev);
+        next.delete(recordingId);
+        return next;
+      });
+    }
+  };
+
+  const enhanceAllInChapter = async (chapterRecordings: Recording[]) => {
+    const toEnhance = chapterRecordings.filter(r => r.transcription && !r.enhancedNarrative);
+    
+    for (const recording of toEnhance) {
+      await enhanceRecording(recording.id);
+    }
+  };
+
   const displayName = profile?.nickname || profile?.firstName || "Your";
   
   const chaptersWithContent: ChapterContent[] = weeks
@@ -81,12 +134,20 @@ export default function LegacyView() {
 
   const totalRecordings = recordings.filter(r => r.transcription).length;
   const totalMinutes = recordings.reduce((sum, r) => sum + (r.duration || 0), 0) / 60;
+  const enhancedCount = recordings.filter(r => r.enhancedNarrative).length;
 
   const formatDuration = (seconds: number | null): string => {
     if (!seconds) return "";
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins}:${secs.toString().padStart(2, "0")}`;
+  };
+
+  const getDisplayContent = (recording: Recording): string => {
+    if (viewMode === "enhanced" && recording.enhancedNarrative) {
+      return recording.enhancedNarrative;
+    }
+    return recording.transcription || "";
   };
 
   if (isLoading) {
@@ -185,6 +246,44 @@ export default function LegacyView() {
             <motion.div 
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
+              className="bg-white p-6 md:p-8 shadow-xl rounded-lg mb-8"
+            >
+              <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+                <div className="text-center md:text-left">
+                  <h3 className="font-display font-bold text-lg text-slate-900">View Mode</h3>
+                  <p className="text-sm text-muted-foreground">
+                    {viewMode === "raw" 
+                      ? "Showing your original words exactly as spoken" 
+                      : "Showing AI-enhanced narrative (polished for reading)"}
+                  </p>
+                </div>
+                
+                <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "raw" | "enhanced")} className="w-full md:w-auto">
+                  <TabsList className="grid w-full grid-cols-2 md:w-[280px]">
+                    <TabsTrigger value="raw" className="gap-2" data-testid="tab-raw">
+                      <FileText className="h-4 w-4" /> Raw
+                    </TabsTrigger>
+                    <TabsTrigger value="enhanced" className="gap-2" data-testid="tab-enhanced">
+                      <Wand2 className="h-4 w-4" /> Enhanced
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
+              
+              {viewMode === "enhanced" && enhancedCount < totalRecordings && (
+                <div className="mt-4 p-3 bg-primary/5 rounded-lg border border-primary/10 text-sm text-center">
+                  <span className="text-primary font-medium">{enhancedCount} of {totalRecordings}</span>
+                  <span className="text-muted-foreground"> memories have been enhanced. Click the </span>
+                  <Wand2 className="h-4 w-4 inline text-primary" />
+                  <span className="text-muted-foreground"> button on any story to enhance it.</span>
+                </div>
+              )}
+            </motion.div>
+
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.1 }}
               className="bg-white p-8 md:p-12 shadow-xl rounded-sm mb-12 md:mb-24"
             >
               <div className="flex justify-center mb-6 md:mb-8">
@@ -204,102 +303,170 @@ export default function LegacyView() {
                 <div className="w-16 h-1 bg-primary/20 mx-auto" />
               </div>
               <div className="grid md:grid-cols-2 gap-x-8 md:gap-x-12 gap-y-3 md:gap-y-4">
-                {chaptersWithContent.map((chapter) => (
-                  <button
-                    key={chapter.weekId}
-                    onClick={() => setExpandedChapter(expandedChapter === chapter.weekId ? null : chapter.weekId)}
-                    className="flex items-baseline justify-between group cursor-pointer border-b border-dotted border-slate-300 pb-2 text-left w-full"
-                    data-testid={`button-chapter-${chapter.weekId}`}
-                  >
-                    <div className="flex items-baseline gap-3">
-                      <span className="text-xs font-sans font-bold text-primary/60 w-6">CH {chapter.weekId}</span>
-                      <span className="font-display text-base md:text-lg text-slate-700 group-hover:text-primary transition-colors">
-                        {chapter.title}
-                      </span>
-                    </div>
-                    <span className="text-sm font-sans text-slate-400">
-                      {chapter.recordings.length} {chapter.recordings.length === 1 ? "story" : "stories"}
-                    </span>
-                  </button>
-                ))}
+                {chaptersWithContent.map((chapter) => {
+                  const enhancedInChapter = chapter.recordings.filter(r => r.enhancedNarrative).length;
+                  return (
+                    <a
+                      key={chapter.weekId}
+                      href={`#chapter-${chapter.weekId}`}
+                      className="flex items-baseline justify-between group cursor-pointer border-b border-dotted border-slate-300 pb-2 text-left w-full"
+                      data-testid={`link-chapter-${chapter.weekId}`}
+                    >
+                      <div className="flex items-baseline gap-3">
+                        <span className="text-xs font-sans font-bold text-primary/60 w-6">CH {chapter.weekId}</span>
+                        <span className="font-display text-base md:text-lg text-slate-700 group-hover:text-primary transition-colors">
+                          {chapter.title}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {viewMode === "enhanced" && enhancedInChapter < chapter.recordings.length && (
+                          <span className="text-xs text-primary/60">
+                            {enhancedInChapter}/{chapter.recordings.length}
+                          </span>
+                        )}
+                        <span className="text-sm font-sans text-slate-400">
+                          {chapter.recordings.length} {chapter.recordings.length === 1 ? "story" : "stories"}
+                        </span>
+                      </div>
+                    </a>
+                  );
+                })}
               </div>
             </div>
 
             <AnimatePresence mode="wait">
-              {chaptersWithContent.map((chapter) => (
-                <motion.div
-                  key={chapter.weekId}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="space-y-8 md:space-y-12 bg-white p-6 md:p-12 lg:p-16 shadow-sm border border-slate-100 mb-12 md:mb-16 rounded-lg"
-                  data-testid={`section-chapter-${chapter.weekId}`}
-                >
-                  <div className="text-center space-y-3 md:space-y-4 mb-8 md:mb-12">
-                    <span className="text-xs font-sans font-bold tracking-[0.2em] text-primary uppercase">
-                      Chapter {chapter.weekId}
-                    </span>
-                    <h2 className="text-3xl md:text-4xl lg:text-5xl font-display font-bold text-slate-900">
-                      {chapter.title}
-                    </h2>
-                    <div className="w-24 h-1 bg-primary/20 mx-auto" />
-                  </div>
+              {chaptersWithContent.map((chapter) => {
+                const unenhancedCount = chapter.recordings.filter(r => r.transcription && !r.enhancedNarrative).length;
+                
+                return (
+                  <motion.div
+                    key={chapter.weekId}
+                    id={`chapter-${chapter.weekId}`}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    className="space-y-8 md:space-y-12 bg-white p-6 md:p-12 lg:p-16 shadow-sm border border-slate-100 mb-12 md:mb-16 rounded-lg scroll-mt-8"
+                    data-testid={`section-chapter-${chapter.weekId}`}
+                  >
+                    <div className="text-center space-y-3 md:space-y-4 mb-8 md:mb-12">
+                      <span className="text-xs font-sans font-bold tracking-[0.2em] text-primary uppercase">
+                        Chapter {chapter.weekId}
+                      </span>
+                      <h2 className="text-3xl md:text-4xl lg:text-5xl font-display font-bold text-slate-900">
+                        {chapter.title}
+                      </h2>
+                      <div className="w-24 h-1 bg-primary/20 mx-auto" />
+                      
+                      {viewMode === "enhanced" && unenhancedCount > 0 && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="mt-4 gap-2"
+                          onClick={() => enhanceAllInChapter(chapter.recordings)}
+                          disabled={enhancingIds.size > 0}
+                          data-testid={`button-enhance-chapter-${chapter.weekId}`}
+                        >
+                          <Wand2 className="h-4 w-4" />
+                          Enhance All ({unenhancedCount})
+                        </Button>
+                      )}
+                    </div>
 
-                  <div className="prose prose-lg prose-slate mx-auto font-serif space-y-8">
-                    {chapter.recordings.map((recording, idx) => (
-                      <motion.div
-                        key={recording.id}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: idx * 0.1 }}
-                        className="space-y-4"
-                      >
-                        {recording.promptText && (
-                          <div className="flex items-center gap-2 text-sm text-primary/60 font-sans">
-                            <Sparkles className="h-4 w-4" />
-                            <span className="italic">{recording.promptText}</span>
-                          </div>
-                        )}
+                    <div className="prose prose-lg prose-slate mx-auto font-serif space-y-8">
+                      {chapter.recordings.map((recording, idx) => {
+                        const isEnhancing = enhancingIds.has(recording.id);
+                        const hasEnhanced = !!recording.enhancedNarrative;
+                        const showingEnhanced = viewMode === "enhanced" && hasEnhanced;
                         
-                        <p className={`text-base md:text-lg leading-relaxed text-slate-700 ${idx === 0 ? "first-letter:text-5xl md:first-letter:text-6xl first-letter:font-display first-letter:mr-3 first-letter:float-left first-letter:text-primary first-letter:leading-[0.8]" : ""}`}>
-                          {recording.transcription}
-                        </p>
-                        
-                        {recording.duration && (
-                          <div className="my-6 md:my-8 p-4 md:p-6 bg-[#f8f5f2] border border-primary/10 rounded-lg flex flex-col md:flex-row gap-4 md:gap-6 items-center shadow-inner">
-                            <Button 
-                              size="icon" 
-                              className="rounded-full h-12 w-12 md:h-16 md:w-16 shadow-lg hover:scale-105 transition-transform bg-primary text-white shrink-0"
-                            >
-                              <PlayCircle className="h-6 w-6 md:h-8 md:w-8 ml-0.5" />
-                            </Button>
-                            <div className="flex-1 w-full text-center md:text-left">
-                              <div className="flex flex-col md:flex-row justify-between items-center md:items-baseline mb-2 gap-1">
-                                <div className="text-xs font-bold uppercase tracking-wide text-primary/60">Audio Memory</div>
-                                <div className="font-mono text-xs text-slate-400">{formatDuration(recording.duration)}</div>
-                              </div>
-                              <div className="h-8 md:h-12 w-full flex items-center justify-center md:justify-start gap-1 opacity-40">
-                                {[...Array(40)].map((_, i) => (
-                                  <div 
-                                    key={i} 
-                                    className="w-1 bg-slate-800 rounded-full" 
-                                    style={{ height: `${20 + Math.random() * 80}%` }} 
-                                  />
-                                ))}
-                              </div>
+                        return (
+                          <motion.div
+                            key={recording.id}
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: idx * 0.1 }}
+                            className="space-y-4"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              {recording.promptText && (
+                                <div className="flex items-center gap-2 text-sm text-primary/60 font-sans flex-1">
+                                  <Sparkles className="h-4 w-4 shrink-0" />
+                                  <span className="italic">{recording.promptText}</span>
+                                </div>
+                              )}
+                              
+                              {viewMode === "enhanced" && (
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {showingEnhanced && (
+                                    <span className="text-xs text-accent font-sans px-2 py-0.5 bg-accent/10 rounded">
+                                      Enhanced
+                                    </span>
+                                  )}
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 w-8 p-0"
+                                    onClick={() => enhanceRecording(recording.id)}
+                                    disabled={isEnhancing}
+                                    title={hasEnhanced ? "Re-enhance" : "Enhance with AI"}
+                                    data-testid={`button-enhance-${recording.id}`}
+                                  >
+                                    {isEnhancing ? (
+                                      <Loader2 className="h-4 w-4 animate-spin" />
+                                    ) : hasEnhanced ? (
+                                      <RefreshCw className="h-4 w-4 text-primary/60" />
+                                    ) : (
+                                      <Wand2 className="h-4 w-4 text-primary" />
+                                    )}
+                                  </Button>
+                                </div>
+                              )}
                             </div>
-                          </div>
-                        )}
-                      </motion.div>
-                    ))}
-                  </div>
+                            
+                            <p className={`text-base md:text-lg leading-relaxed text-slate-700 ${idx === 0 ? "first-letter:text-5xl md:first-letter:text-6xl first-letter:font-display first-letter:mr-3 first-letter:float-left first-letter:text-primary first-letter:leading-[0.8]" : ""}`}>
+                              {isEnhancing ? (
+                                <span className="text-muted-foreground italic">Enhancing your story...</span>
+                              ) : (
+                                getDisplayContent(recording)
+                              )}
+                            </p>
+                            
+                            {recording.duration && (
+                              <div className="my-6 md:my-8 p-4 md:p-6 bg-[#f8f5f2] border border-primary/10 rounded-lg flex flex-col md:flex-row gap-4 md:gap-6 items-center shadow-inner">
+                                <Button 
+                                  size="icon" 
+                                  className="rounded-full h-12 w-12 md:h-16 md:w-16 shadow-lg hover:scale-105 transition-transform bg-primary text-white shrink-0"
+                                >
+                                  <PlayCircle className="h-6 w-6 md:h-8 md:w-8 ml-0.5" />
+                                </Button>
+                                <div className="flex-1 w-full text-center md:text-left">
+                                  <div className="flex flex-col md:flex-row justify-between items-center md:items-baseline mb-2 gap-1">
+                                    <div className="text-xs font-bold uppercase tracking-wide text-primary/60">Audio Memory</div>
+                                    <div className="font-mono text-xs text-slate-400">{formatDuration(recording.duration)}</div>
+                                  </div>
+                                  <div className="h-8 md:h-12 w-full flex items-center justify-center md:justify-start gap-1 opacity-40">
+                                    {[...Array(40)].map((_, i) => (
+                                      <div 
+                                        key={i} 
+                                        className="w-1 bg-slate-800 rounded-full" 
+                                        style={{ height: `${20 + Math.random() * 80}%` }} 
+                                      />
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </motion.div>
+                        );
+                      })}
+                    </div>
 
-                  <p className="text-center text-muted-foreground italic font-sans text-sm mt-16 md:mt-24">
-                    End of Chapter {chapter.weekId}
-                  </p>
+                    <p className="text-center text-muted-foreground italic font-sans text-sm mt-16 md:mt-24">
+                      End of Chapter {chapter.weekId}
+                    </p>
 
-                  <FamilyComments chapterId={chapter.weekId} />
-                </motion.div>
-              ))}
+                    <FamilyComments chapterId={chapter.weekId} />
+                  </motion.div>
+                );
+              })}
             </AnimatePresence>
 
             <motion.div
