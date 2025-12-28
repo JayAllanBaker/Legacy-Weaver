@@ -880,7 +880,7 @@ export default function SettingsPage() {
                 <Button 
                   onClick={handleSaveProfile} 
                   disabled={isProfileSaving}
-                  className="bg-leather-600 hover:bg-leather-700"
+                  className="bg-primary hover:bg-primary/90 text-white"
                   data-testid="button-saveProfile"
                 >
                   {isProfileSaving ? (
