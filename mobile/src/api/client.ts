@@ -198,6 +198,45 @@ class APIClient {
       body: JSON.stringify({ prompt, transcription, weekTheme }),
     });
   }
+
+  async uploadAudio(formData: FormData) {
+    try {
+      const headers: Record<string, string> = {
+        'X-Client-Type': 'mobile',
+      };
+      if (this.token) {
+        headers['Authorization'] = `Bearer ${this.token}`;
+      }
+      const response = await fetch(`${API_BASE_URL}/api/audio/upload`, {
+        method: 'POST',
+        body: formData,
+        headers,
+      });
+      const data = await response.json();
+      if (!response.ok) return { error: data.error || 'Upload failed' };
+      return { data };
+    } catch (error) {
+      return { error: 'Network error' };
+    }
+  }
+
+  async processTranscription(data: { recordingId?: number; audioData?: string }) {
+    return this.request<{ text: string }>('/api/transcription/process', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getEntries() {
+    return this.request<any[]>('/api/entries');
+  }
+
+  async updateEntry(id: number, data: { title?: string; tags?: string[]; editedTranscription?: string }) {
+    return this.request<any>(`/api/entries/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
 }
 
 export const api = new APIClient();

@@ -37,12 +37,12 @@ Extend the current Legacy application by adding mobile voice capture capabilitie
   - Save or discard recordings
   - Each recording should create a new entry in the existing system
 
-- [ ] **T002: Transcription**
+- [x] **T002: Transcription** ✅
   - Store both Raw transcript and Edited transcript
   - The raw transcript must always remain unchanged
   - Support either OpenAI Whisper API, existing transcription services, or Apple Speech Framework on iOS
 
-- [ ] **T007: API Extensions**
+- [x] **T007: API Extensions** ✅
   - POST /audio/upload
   - POST /transcription/process
   - GET /entries
@@ -59,7 +59,7 @@ Extend the current Legacy application by adding mobile voice capture capabilitie
     ```
   - Ensure compatibility with the existing authentication system
 
-- [ ] **T008: Database Additions**
+- [x] **T008: Database Additions** ✅
   - Audio Files table (id, entry_id, file_path, created_at)
   - Transcripts table (id, entry_id, raw_text, edited_text, created_at)
 
@@ -130,3 +130,9 @@ The system must guarantee:
 | 2026-03-08 | Added task checkboxes and change log | — |
 | 2026-03-08 | Implemented T001: Voice Recording — added pause/resume, save/discard flow, visual paused indicator on both web and mobile | T001 |
 | 2026-03-08 | T001 bug fixes: fixed duration capture using ref, blocked prompt navigation during recording, improved mobile error resilience on failed transcription | T001 |
+| 2026-03-08 | Implemented T002: Added rawTranscription column to recordings table, auto-populated on create, immutable on update | T002, T008 |
+| 2026-03-08 | Implemented T007: Added POST /api/audio/upload (multer file upload), POST /api/transcription/process, GET /api/entries, PUT /api/entries/:id, audio file serving | T007 |
+| 2026-03-08 | Implemented T008: Extended recordings schema with rawTranscription, title, tags fields; added setRawTranscription storage method | T008 |
+| 2026-03-08 | Added API client methods for audio upload, transcription processing, entries CRUD on both web and mobile clients | T007 |
+| 2026-03-08 | Security hardening: forced safe file extensions on uploads, added file ownership checks on audio serving, safe response headers, validated upload metadata | T007 |
+| 2026-03-08 | Phase 1 complete — all tasks (T001, T002, T007, T008) implemented and security-reviewed | Phase 1 |

@@ -43,6 +43,7 @@ export interface IStorage {
   getRecordingsByWeek(userId: string, weekId: number): Promise<Recording[]>;
   createRecording(recording: InsertRecording): Promise<Recording>;
   updateRecording(id: number, userId: string, data: Partial<InsertRecording>): Promise<Recording | undefined>;
+  setRawTranscription(id: number, userId: string, text: string): Promise<Recording | undefined>;
   deleteRecording(id: number, userId: string): Promise<boolean>;
   
   // Media operations
@@ -167,14 +168,32 @@ export class PostgresStorage implements IStorage {
   }
 
   async createRecording(recording: InsertRecording): Promise<Recording> {
-    const [newRecording] = await db.insert(schema.recordings).values(recording).returning();
+    const values = {
+      ...recording,
+      rawTranscription: recording.transcription || null,
+    };
+    const [newRecording] = await db.insert(schema.recordings).values(values).returning();
     return newRecording;
   }
 
   async updateRecording(id: number, userId: string, data: Partial<InsertRecording>): Promise<Recording | undefined> {
+    const { rawTranscription, ...safeData } = data as any;
     const [updated] = await db
       .update(schema.recordings)
-      .set(data)
+      .set(safeData)
+      .where(and(eq(schema.recordings.id, id), eq(schema.recordings.userId, userId)))
+      .returning();
+    return updated;
+  }
+
+  async setRawTranscription(id: number, userId: string, text: string): Promise<Recording | undefined> {
+    const [existing] = await db.select().from(schema.recordings)
+      .where(and(eq(schema.recordings.id, id), eq(schema.recordings.userId, userId)))
+      .limit(1);
+    if (!existing || existing.rawTranscription) return existing;
+    const [updated] = await db
+      .update(schema.recordings)
+      .set({ rawTranscription: text })
       .where(and(eq(schema.recordings.id, id), eq(schema.recordings.userId, userId)))
       .returning();
     return updated;

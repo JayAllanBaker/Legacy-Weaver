@@ -112,10 +112,13 @@ export const recordings = pgTable("recordings", {
   promptIndex: integer("prompt_index").notNull(),
   promptText: text("prompt_text").notNull(),
   transcription: text("transcription"),
+  rawTranscription: text("raw_transcription"),
   enhancedNarrative: text("enhanced_narrative"),
   audioUrl: text("audio_url"),
   duration: integer("duration"),
   followUpQuestion: text("follow_up_question"),
+  title: text("title"),
+  tags: text("tags").array(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

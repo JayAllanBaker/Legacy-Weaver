@@ -127,6 +127,28 @@ export const api = {
       method: "POST",
     }),
 
+  uploadAudio: (formData: FormData) =>
+    fetch("/api/audio/upload", {
+      method: "POST",
+      body: formData,
+      credentials: "include",
+    }).then(r => r.json()),
+
+  processTranscription: (data: { recordingId?: number; audioData?: string }) =>
+    apiCall<{ text: string }>("/api/transcription/process", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  getEntries: () =>
+    apiCall<any[]>("/api/entries"),
+
+  updateEntry: (id: number, data: { title?: string; tags?: string[]; editedTranscription?: string }) =>
+    apiCall<any>(`/api/entries/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
   // Media
   getAllMedia: () =>
     apiCall<any[]>("/api/media"),

@@ -8,8 +8,48 @@ import session from "express-session";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import PDFDocument from "pdfkit";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
 import { insertUserSchema, insertProfileSchema, insertLLMSettingsSchema, insertRecordingSchema, insertMediaSchema, insertFamilyMemberSchema, insertCommentSchema } from "@shared/schema";
 import { z } from "zod";
+
+const audioUploadDir = path.join(process.cwd(), "uploads", "audio");
+if (!fs.existsSync(audioUploadDir)) {
+  fs.mkdirSync(audioUploadDir, { recursive: true });
+}
+
+const SAFE_AUDIO_EXT: Record<string, string> = {
+  'audio/webm': '.webm',
+  'audio/wav': '.wav',
+  'audio/mp3': '.mp3',
+  'audio/mpeg': '.mp3',
+  'audio/mp4': '.m4a',
+  'audio/m4a': '.m4a',
+  'audio/ogg': '.ogg',
+  'audio/x-m4a': '.m4a',
+};
+
+const safeAudioStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, audioUploadDir),
+  filename: (_req, file, cb) => {
+    const ext = SAFE_AUDIO_EXT[file.mimetype] || '.webm';
+    const uniqueName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+    cb(null, uniqueName);
+  },
+});
+
+const audioUpload = multer({
+  storage: safeAudioStorage,
+  limits: { fileSize: 50 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (SAFE_AUDIO_EXT[file.mimetype]) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only audio files are allowed'));
+    }
+  },
+});
 
 const JWT_SECRET = process.env.JWT_SECRET || (() => {
   if (process.env.NODE_ENV === "production") {
@@ -610,6 +650,173 @@ export async function registerRoutes(
       res.json(result);
     } catch (error) {
       res.status(500).json({ error: "Failed to generate follow-up question" });
+    }
+  });
+
+  // Audio file upload endpoint
+  app.post("/api/audio/upload", requireAuth, audioUpload.single('audio'), async (req, res) => {
+    try {
+      const user = req.user as any;
+      const file = req.file;
+
+      if (!file) {
+        return res.status(400).json({ error: "No audio file provided" });
+      }
+
+      const audioUrl = `/uploads/audio/${file.filename}`;
+      const { weekId, promptIndex, promptText, title, tags } = req.body;
+
+      let parsedTags: string[] | null = null;
+      if (tags) {
+        try {
+          parsedTags = JSON.parse(tags);
+          if (!Array.isArray(parsedTags)) parsedTags = null;
+        } catch { parsedTags = null; }
+      }
+
+      const recording = await storage.createRecording({
+        userId: user.id,
+        weekId: parseInt(weekId) || 1,
+        promptIndex: parseInt(promptIndex) || 0,
+        promptText: typeof promptText === 'string' ? promptText : "Voice capture",
+        audioUrl,
+        title: typeof title === 'string' ? title : null,
+        tags: parsedTags,
+        transcription: null,
+        duration: null,
+      });
+
+      res.json(recording);
+    } catch (error: any) {
+      if (error.message === 'Only audio files are allowed') {
+        return res.status(400).json({ error: error.message });
+      }
+      res.status(500).json({ error: "Failed to upload audio" });
+    }
+  });
+
+  // Transcription processing endpoint
+  app.post("/api/transcription/process", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const { recordingId, audioData } = req.body;
+
+      if (!recordingId && !audioData) {
+        return res.status(400).json({ error: "Either recordingId or audioData is required" });
+      }
+
+      const settings = await storage.getLLMSettings(user.id);
+      if (!settings) {
+        return res.status(400).json({ error: "LLM settings not configured" });
+      }
+
+      let base64Audio = audioData;
+
+      if (recordingId && !audioData) {
+        const recordings = await storage.getAllRecordings(user.id);
+        const recording = recordings.find(r => r.id === parseInt(recordingId));
+        if (!recording) {
+          return res.status(404).json({ error: "Recording not found" });
+        }
+        if (!recording.audioUrl) {
+          return res.status(400).json({ error: "Recording has no audio file" });
+        }
+
+        const audioPath = path.join(process.cwd(), recording.audioUrl);
+        if (!fs.existsSync(audioPath)) {
+          return res.status(404).json({ error: "Audio file not found on disk" });
+        }
+        base64Audio = fs.readFileSync(audioPath).toString('base64');
+      }
+
+      const result = await llmService.transcribe(base64Audio, settings);
+
+      if (result.text && recordingId) {
+        const rid = parseInt(recordingId);
+        await storage.updateRecording(rid, user.id, {
+          transcription: result.text,
+        });
+        await storage.setRawTranscription(rid, user.id, result.text);
+      }
+
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ error: "Transcription processing failed" });
+    }
+  });
+
+  // Serve uploaded audio files with ownership check
+  app.use("/uploads/audio", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const filename = path.basename(req.path);
+      const expectedUrl = `/uploads/audio/${filename}`;
+
+      const recordings = await storage.getAllRecordings(user.id);
+      const ownsFile = recordings.some(r => r.audioUrl === expectedUrl);
+      if (!ownsFile) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const filePath = path.join(audioUploadDir, filename);
+      if (fs.existsSync(filePath)) {
+        res.set({
+          'Content-Disposition': 'attachment',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.sendFile(filePath);
+      } else {
+        res.status(404).json({ error: "File not found" });
+      }
+    } catch (error) {
+      res.status(500).json({ error: "Failed to serve file" });
+    }
+  });
+
+  // Entries endpoints (aliases for recordings with additional fields)
+  app.get("/api/entries", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const recordings = await storage.getAllRecordings(user.id);
+      const entries = recordings.map(r => ({
+        id: r.id,
+        weekId: r.weekId,
+        promptIndex: r.promptIndex,
+        promptText: r.promptText,
+        title: r.title,
+        tags: r.tags,
+        audioUrl: r.audioUrl,
+        rawTranscription: r.rawTranscription,
+        editedTranscription: r.transcription,
+        enhancedNarrative: r.enhancedNarrative,
+        duration: r.duration,
+        followUpQuestion: r.followUpQuestion,
+        createdAt: r.createdAt,
+      }));
+      res.json(entries);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch entries" });
+    }
+  });
+
+  app.put("/api/entries/:id", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const id = parseInt(req.params.id);
+      const { title, tags, editedTranscription } = req.body;
+
+      const updateData: any = {};
+      if (title !== undefined) updateData.title = title;
+      if (tags !== undefined) updateData.tags = tags;
+      if (editedTranscription !== undefined) updateData.transcription = editedTranscription;
+
+      const recording = await storage.updateRecording(id, user.id, updateData);
+      if (!recording) {
+        return res.status(404).json({ error: "Entry not found" });
+      }
+      res.json(recording);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update entry" });
     }
   });
 

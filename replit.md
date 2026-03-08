@@ -68,6 +68,20 @@ Preferred communication style: Simple, everyday language.
 - `bcrypt` - Password hashing
 - `jsonwebtoken` - JWT handling for mobile auth
 - `express-session` - Session management
+- `multer` - Multipart file upload handling (audio uploads)
+
+### Audio/Voice Recording
+- **Web**: Browser MediaRecorder API with pause/resume support
+- **Mobile**: expo-av with pause/resume support
+- **Upload**: Multer handles multipart audio file uploads to `uploads/audio/`
+- **Flow**: Record -> Save/Discard -> Transcribe -> Store raw + edited transcripts
+- **Schema**: `recordings` table stores `rawTranscription` (immutable) and `transcription` (editable)
+
+### API Endpoints (Phase 1 - CR001)
+- `POST /api/audio/upload` - Upload audio files (multipart form)
+- `POST /api/transcription/process` - Transcribe audio by recordingId or raw audioData
+- `GET /api/entries` - List all entries with raw/edited transcription views
+- `PUT /api/entries/:id` - Update entry title, tags, edited transcription
 
 ### Mobile-Specific Dependencies
 - `expo-av` - Audio recording
