@@ -58,10 +58,13 @@ export default function SessionScreen({ route, navigation }: Props) {
 
   const [currentPromptIndex, setCurrentPromptIndex] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [transcription, setTranscription] = useState('');
   const [followUpQuestion, setFollowUpQuestion] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [pendingAudioUri, setPendingAudioUri] = useState<string | null>(null);
+  const [pendingDuration, setPendingDuration] = useState(0);
 
   const recordingRef = useRef<Audio.Recording | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -90,11 +93,13 @@ export default function SessionScreen({ route, navigation }: Props) {
 
   const startRecording = async () => {
     try {
+      setPendingAudioUri(null);
       const recording = new Audio.Recording();
       await recording.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
       await recording.startAsync();
       recordingRef.current = recording;
       setIsRecording(true);
+      setIsPaused(false);
       setRecordingTime(0);
 
       timerRef.current = setInterval(() => {
@@ -105,58 +110,99 @@ export default function SessionScreen({ route, navigation }: Props) {
     }
   };
 
+  const pauseRecording = async () => {
+    if (!recordingRef.current || !isRecording || isPaused) return;
+    try {
+      await recordingRef.current.pauseAsync();
+      if (timerRef.current) clearInterval(timerRef.current);
+      setIsPaused(true);
+    } catch (error) {
+      Alert.alert('Error', 'Could not pause recording');
+    }
+  };
+
+  const resumeRecording = async () => {
+    if (!recordingRef.current || !isRecording || !isPaused) return;
+    try {
+      await recordingRef.current.startAsync();
+      timerRef.current = setInterval(() => {
+        setRecordingTime((t) => t + 1);
+      }, 1000);
+      setIsPaused(false);
+    } catch (error) {
+      Alert.alert('Error', 'Could not resume recording');
+    }
+  };
+
   const stopRecording = async () => {
     if (!recordingRef.current) return;
 
     try {
       if (timerRef.current) clearInterval(timerRef.current);
       setIsRecording(false);
-      setIsProcessing(true);
+      setIsPaused(false);
 
       await recordingRef.current.stopAndUnloadAsync();
       const uri = recordingRef.current.getURI();
       recordingRef.current = null;
 
       if (uri) {
-        // Read the file and convert to base64
-        const base64Audio = await FileSystem.readAsStringAsync(uri, {
-          encoding: FileSystem.EncodingType.Base64,
-        });
-
-        // Send to backend for transcription
-        const transcribeResult = await api.transcribe(base64Audio);
-
-        if (transcribeResult.data?.text) {
-          setTranscription(transcribeResult.data.text);
-
-          // Save the recording
-          await api.createRecording({
-            weekId,
-            promptIndex: currentPromptIndex,
-            promptText: prompts[currentPromptIndex],
-            transcription: transcribeResult.data.text,
-            duration: recordingTime,
-          });
-
-          // Generate follow-up question
-          const followUpResult = await api.generateFollowUp(
-            prompts[currentPromptIndex],
-            transcribeResult.data.text,
-            weekTheme
-          );
-
-          if (followUpResult.data?.question) {
-            setFollowUpQuestion(followUpResult.data.question);
-          }
-        } else {
-          Alert.alert('Transcription', transcribeResult.data?.error || 'Could not transcribe audio');
-        }
+        setPendingAudioUri(uri);
+        setPendingDuration(recordingTime);
       }
     } catch (error) {
-      Alert.alert('Error', 'Could not process recording');
-    } finally {
-      setIsProcessing(false);
+      Alert.alert('Error', 'Could not stop recording');
     }
+  };
+
+  const confirmSaveRecording = async () => {
+    if (!pendingAudioUri) return;
+    setIsProcessing(true);
+
+    try {
+      const base64Audio = await FileSystem.readAsStringAsync(pendingAudioUri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+
+      const transcribeResult = await api.transcribe(base64Audio);
+
+      if (transcribeResult.data?.text) {
+        setTranscription(transcribeResult.data.text);
+
+        await api.createRecording({
+          weekId,
+          promptIndex: currentPromptIndex,
+          promptText: prompts[currentPromptIndex],
+          transcription: transcribeResult.data.text,
+          duration: pendingDuration,
+        });
+
+        const followUpResult = await api.generateFollowUp(
+          prompts[currentPromptIndex],
+          transcribeResult.data.text,
+          weekTheme
+        );
+
+        if (followUpResult.data?.question) {
+          setFollowUpQuestion(followUpResult.data.question);
+        }
+      } else {
+        Alert.alert('Transcription', transcribeResult.data?.error || 'Could not transcribe audio');
+      }
+    } catch (error) {
+      Alert.alert('Error', 'Could not process recording. You can try saving again or discard.');
+      setIsProcessing(false);
+      return;
+    }
+    setIsProcessing(false);
+    setPendingAudioUri(null);
+  };
+
+  const discardRecording = () => {
+    setPendingAudioUri(null);
+    setPendingDuration(0);
+    setRecordingTime(0);
+    Alert.alert('Discarded', 'Your recording has been discarded.');
   };
 
   const goToNextPrompt = () => {
@@ -202,16 +248,38 @@ export default function SessionScreen({ route, navigation }: Props) {
             <ActivityIndicator size="large" color="#8B4513" />
             <Text style={styles.processingText}>Processing your recording...</Text>
           </View>
+        ) : pendingAudioUri ? (
+          <View style={styles.processingContainer}>
+            <Text style={styles.recordingTime}>Recording complete — {formatTime(pendingDuration)}</Text>
+            <View style={styles.saveDiscardRow}>
+              <TouchableOpacity style={styles.discardButton} onPress={discardRecording}>
+                <Text style={styles.discardButtonText}>Discard</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.saveButton} onPress={confirmSaveRecording}>
+                <Text style={styles.saveButtonText}>Save Recording</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         ) : (
           <>
-            <TouchableOpacity
-              style={[styles.recordButton, isRecording && styles.recordButtonActive]}
-              onPress={isRecording ? stopRecording : startRecording}
-            >
-              <View style={[styles.recordButtonInner, isRecording && styles.recordButtonInnerActive]} />
-            </TouchableOpacity>
-            <Text style={styles.recordingTime}>
-              {isRecording ? formatTime(recordingTime) : 'Tap to record'}
+            <View style={styles.controlsRow}>
+              {isRecording && (
+                <TouchableOpacity
+                  style={styles.pauseButton}
+                  onPress={isPaused ? resumeRecording : pauseRecording}
+                >
+                  <Text style={styles.pauseButtonText}>{isPaused ? '▶' : '⏸'}</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={[styles.recordButton, isRecording && styles.recordButtonActive]}
+                onPress={isRecording ? stopRecording : startRecording}
+              >
+                <View style={[styles.recordButtonInner, isRecording && styles.recordButtonInnerActive]} />
+              </TouchableOpacity>
+            </View>
+            <Text style={[styles.recordingTime, isPaused && styles.pausedText]}>
+              {isRecording && isPaused ? `${formatTime(recordingTime)} — Paused` : isRecording ? formatTime(recordingTime) : 'Tap to record'}
             </Text>
           </>
         )}
@@ -293,6 +361,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginVertical: 32,
   },
+  controlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  pauseButton: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#f5f5f5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#8B4513',
+  },
+  pauseButtonText: {
+    fontSize: 20,
+  },
   recordButton: {
     width: 100,
     height: 100,
@@ -322,6 +408,38 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: '#666',
     marginTop: 16,
+  },
+  pausedText: {
+    color: '#d97706',
+  },
+  saveDiscardRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 16,
+  },
+  discardButton: {
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#ccc',
+    backgroundColor: '#fff',
+  },
+  discardButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#666',
+  },
+  saveButton: {
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 8,
+    backgroundColor: '#8B4513',
+  },
+  saveButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#fff',
   },
   processingContainer: {
     alignItems: 'center',

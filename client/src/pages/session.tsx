@@ -28,9 +28,12 @@ export default function Session() {
   
   const [currentPromptIndex, setCurrentPromptIndex] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [recordings, setRecordings] = useState<{[key: number]: boolean}>({});
+  const [pendingAudioBlob, setPendingAudioBlob] = useState<Blob | null>(null);
+  const [pendingDuration, setPendingDuration] = useState(0);
   
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [followUpQuestion, setFollowUpQuestion] = useState<string | null>(null);
@@ -45,6 +48,8 @@ export default function Session() {
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recordingTimeRef = useRef(0);
   
   // Get recordings for the current prompt
   const currentPromptRecordings = savedRecordings.filter(r => r.promptIndex === currentPromptIndex);
@@ -89,9 +94,13 @@ export default function Session() {
   }, [currentPromptIndex]);
 
   useEffect(() => {
-    if (isRecording) {
+    if (isRecording && !isPaused) {
       timerRef.current = setInterval(() => {
-        setRecordingTime((prev) => prev + 1);
+        setRecordingTime((prev) => {
+          const next = prev + 1;
+          recordingTimeRef.current = next;
+          return next;
+        });
       }, 1000);
     } else {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -99,12 +108,14 @@ export default function Session() {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isRecording]);
+  }, [isRecording, isPaused]);
 
   const startRecording = async () => {
     try {
       setError(null);
+      setPendingAudioBlob(null);
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
       const mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
@@ -115,8 +126,9 @@ export default function Session() {
         }
       };
 
-      mediaRecorder.onstop = async () => {
+      mediaRecorder.onstop = () => {
         stream.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
         
         if (audioChunksRef.current.length === 0) {
           setError("No audio was recorded. Please try again.");
@@ -124,11 +136,13 @@ export default function Session() {
         }
 
         const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        await processRecording(audioBlob);
+        setPendingAudioBlob(audioBlob);
+        setPendingDuration(recordingTimeRef.current);
       };
 
       mediaRecorder.start(1000);
       setIsRecording(true);
+      setIsPaused(false);
       setRecordingTime(0);
     } catch (err: any) {
       console.error("Failed to start recording:", err);
@@ -141,11 +155,43 @@ export default function Session() {
     }
   };
 
+  const pauseRecording = () => {
+    if (mediaRecorderRef.current && isRecording && !isPaused) {
+      mediaRecorderRef.current.pause();
+      setIsPaused(true);
+    }
+  };
+
+  const resumeRecording = () => {
+    if (mediaRecorderRef.current && isRecording && isPaused) {
+      mediaRecorderRef.current.resume();
+      setIsPaused(false);
+    }
+  };
+
   const stopRecording = () => {
     if (mediaRecorderRef.current && isRecording) {
       mediaRecorderRef.current.stop();
       setIsRecording(false);
+      setIsPaused(false);
     }
+  };
+
+  const confirmSaveRecording = async () => {
+    if (pendingAudioBlob) {
+      await processRecording(pendingAudioBlob);
+      setPendingAudioBlob(null);
+    }
+  };
+
+  const discardRecording = () => {
+    setPendingAudioBlob(null);
+    setPendingDuration(0);
+    setRecordingTime(0);
+    toast({
+      title: "Recording Discarded",
+      description: "Your recording has been discarded.",
+    });
   };
 
   const processRecording = async (audioBlob: Blob) => {
@@ -184,7 +230,7 @@ export default function Session() {
               promptIndex: currentPromptIndex,
               promptText: week.prompts[currentPromptIndex],
               transcription: newTranscription,
-              duration: recordingTime,
+              duration: pendingDuration || recordingTime,
             });
             if (saveResult.data) {
               setSavedRecordings(prev => [...prev, saveResult.data]);
@@ -251,6 +297,7 @@ export default function Session() {
   };
 
   const toggleRecording = () => {
+    if (pendingAudioBlob) return;
     if (isRecording) {
       stopRecording();
     } else {
@@ -264,17 +311,19 @@ export default function Session() {
     return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
 
+  const isRecordingBusy = isRecording || !!pendingAudioBlob || isTranscribing;
+
   const nextPrompt = () => {
+    if (isRecordingBusy) return;
     if (currentPromptIndex < week.prompts.length - 1) {
       setCurrentPromptIndex(prev => prev + 1);
-      // transcription, followUp, error, and recordingTime are handled by useEffect
     }
   };
 
   const prevPrompt = () => {
+    if (isRecordingBusy) return;
     if (currentPromptIndex > 0) {
       setCurrentPromptIndex(prev => prev - 1);
-      // transcription, followUp, error, and recordingTime are handled by useEffect
     }
   };
 
@@ -410,7 +459,7 @@ export default function Session() {
         </div>
 
         <div className="bg-white rounded-2xl shadow-xl border border-border/50 p-8 relative overflow-hidden transition-all duration-500">
-          {isRecording && (
+          {isRecording && !isPaused && (
             <div className="absolute inset-0 flex items-center justify-center opacity-10 pointer-events-none">
               <div className="flex items-center gap-1 h-32">
                 {[...Array(20)].map((_, i) => (
@@ -430,32 +479,85 @@ export default function Session() {
           )}
 
           <div className="relative z-10 flex flex-col items-center gap-6">
-            <div className="text-4xl font-mono font-variant-numeric tabular-nums text-primary/80">
+            <div className={`text-4xl font-mono font-variant-numeric tabular-nums ${isPaused ? "text-amber-500 animate-pulse" : "text-primary/80"}`}>
               {formatTime(recordingTime)}
             </div>
 
-            <Button
-              size="lg"
-              variant={isRecording ? "destructive" : "default"}
-              className={`h-20 w-20 rounded-full shadow-2xl transition-all ${
-                isRecording ? "animate-pulse ring-4 ring-destructive/20" : "hover:scale-105"
-              }`}
-              onClick={toggleRecording}
-              disabled={isTranscribing}
-              data-testid="button-record"
-            >
-              {isTranscribing ? (
-                <Loader2 className="h-8 w-8 animate-spin" />
-              ) : isRecording ? (
-                <Square className="h-8 w-8 fill-current" />
-              ) : (
-                <Mic className="h-8 w-8" />
-              )}
-            </Button>
-            
-            <p className="text-sm text-muted-foreground font-medium uppercase tracking-widest">
-              {isRecording ? "Recording..." : isTranscribing ? "Transcribing with AI..." : isAnalyzing ? "AI is listening..." : "Tap to Record"}
-            </p>
+            {pendingAudioBlob ? (
+              <div className="flex flex-col items-center gap-4">
+                <div className="text-sm text-muted-foreground font-serif">
+                  Recording complete — {formatTime(pendingDuration)}
+                </div>
+                <div className="flex items-center gap-3">
+                  <Button
+                    variant="outline"
+                    className="gap-2"
+                    onClick={discardRecording}
+                    disabled={isTranscribing}
+                    data-testid="button-discard-recording"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Discard
+                  </Button>
+                  <Button
+                    className="gap-2 shadow-md"
+                    onClick={confirmSaveRecording}
+                    disabled={isTranscribing}
+                    data-testid="button-save-recording"
+                  >
+                    {isTranscribing ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Save className="h-4 w-4" />
+                    )}
+                    {isTranscribing ? "Transcribing..." : "Save Recording"}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center gap-3">
+                  {isRecording && (
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      className="h-14 w-14 rounded-full shadow-md"
+                      onClick={isPaused ? resumeRecording : pauseRecording}
+                      data-testid="button-pause-resume"
+                    >
+                      {isPaused ? (
+                        <Play className="h-6 w-6" />
+                      ) : (
+                        <Pause className="h-6 w-6" />
+                      )}
+                    </Button>
+                  )}
+
+                  <Button
+                    size="lg"
+                    variant={isRecording ? "destructive" : "default"}
+                    className={`h-20 w-20 rounded-full shadow-2xl transition-all ${
+                      isRecording && !isPaused ? "animate-pulse ring-4 ring-destructive/20" : "hover:scale-105"
+                    }`}
+                    onClick={toggleRecording}
+                    disabled={isTranscribing}
+                    data-testid="button-record"
+                  >
+                    {isTranscribing ? (
+                      <Loader2 className="h-8 w-8 animate-spin" />
+                    ) : isRecording ? (
+                      <Square className="h-8 w-8 fill-current" />
+                    ) : (
+                      <Mic className="h-8 w-8" />
+                    )}
+                  </Button>
+                </div>
+                
+                <p className="text-sm text-muted-foreground font-medium uppercase tracking-widest">
+                  {isRecording && isPaused ? "Paused" : isRecording ? "Recording..." : isTranscribing ? "Transcribing with AI..." : isAnalyzing ? "AI is listening..." : "Tap to Record"}
+                </p>
+              </>
+            )}
           </div>
         </div>
 
@@ -629,7 +731,7 @@ export default function Session() {
           <Button 
             variant="ghost" 
             onClick={prevPrompt}
-            disabled={currentPromptIndex === 0}
+            disabled={currentPromptIndex === 0 || isRecordingBusy}
             className="gap-2"
             data-testid="button-prev"
           >
@@ -641,12 +743,12 @@ export default function Session() {
             
             {currentPromptIndex === week.prompts.length - 1 ? (
                <Link href="/dashboard">
-                 <Button className="gap-2" data-testid="button-finish">
+                 <Button className="gap-2" disabled={isRecordingBusy} data-testid="button-finish">
                    Finish Week <Save className="h-4 w-4" />
                  </Button>
                </Link>
             ) : (
-              <Button onClick={nextPrompt} className="gap-2" data-testid="button-next">
+              <Button onClick={nextPrompt} disabled={isRecordingBusy} className="gap-2" data-testid="button-next">
                 Next Prompt <ChevronRight className="h-4 w-4" />
               </Button>
             )}

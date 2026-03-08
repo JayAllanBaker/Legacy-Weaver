@@ -30,7 +30,7 @@ Extend the current Legacy application by adding mobile voice capture capabilitie
 
 ### Phase 1 — Audio Recording, Upload, Transcription Pipeline
 
-- [ ] **T001: Voice Recording**
+- [x] **T001: Voice Recording** ✅
   - One tap recording
   - Pause and resume recording
   - Visual recording indicator
@@ -128,3 +128,5 @@ The system must guarantee:
 | 2026-03-08 | Initial plan created from uploaded feature extension document | All |
 | 2026-03-08 | Renamed from CR110 to CR001 | — |
 | 2026-03-08 | Added task checkboxes and change log | — |
+| 2026-03-08 | Implemented T001: Voice Recording — added pause/resume, save/discard flow, visual paused indicator on both web and mobile | T001 |
+| 2026-03-08 | T001 bug fixes: fixed duration capture using ref, blocked prompt navigation during recording, improved mobile error resilience on failed transcription | T001 |
