@@ -65,10 +65,10 @@ Extend the current Legacy application by adding mobile voice capture capabilitie
 
 ### Phase 2 — Transcript Editing, Search & Browsing
 
-- [ ] **T003: Transcript Editing**
+- [x] **T003: Transcript Editing** ✅
   - Each entry should contain: Audio file, Raw transcript, Edited transcript, Timestamp, Optional title, Optional tags
 
-- [ ] **T004: Browsing**
+- [x] **T004: Browsing** ✅
   - Browse recorded memories
   - Search transcripts
   - Play back audio
@@ -136,3 +136,6 @@ The system must guarantee:
 | 2026-03-08 | Added API client methods for audio upload, transcription processing, entries CRUD on both web and mobile clients | T007 |
 | 2026-03-08 | Security hardening: forced safe file extensions on uploads, added file ownership checks on audio serving, safe response headers, validated upload metadata | T007 |
 | 2026-03-08 | Phase 1 complete — all tasks (T001, T002, T007, T008) implemented and security-reviewed | Phase 1 |
+| 2026-03-08 | Implemented T003/T004: New /entries page with full-text search across transcripts/titles/tags, week filtering, Raw/Edited transcript toggle, inline editing for title/tags/transcription, audio playback with progress bar, entry cards with metadata | T003, T004 |
+| 2026-03-08 | Added Entries nav link to dashboard header, registered /entries route in App.tsx | T003, T004 |
+| 2026-03-08 | Phase 2 complete — all tasks (T003, T004) implemented | Phase 2 |

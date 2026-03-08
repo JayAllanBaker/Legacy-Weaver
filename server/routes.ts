@@ -806,9 +806,9 @@ export async function registerRoutes(
       const { title, tags, editedTranscription } = req.body;
 
       const updateData: any = {};
-      if (title !== undefined) updateData.title = title;
-      if (tags !== undefined) updateData.tags = tags;
-      if (editedTranscription !== undefined) updateData.transcription = editedTranscription;
+      if (title !== undefined) updateData.title = title === null ? null : title;
+      if (tags !== undefined) updateData.tags = tags === null || (Array.isArray(tags) && tags.length === 0) ? null : tags;
+      if (editedTranscription !== undefined) updateData.transcription = editedTranscription === null ? null : editedTranscription;
 
       const recording = await storage.updateRecording(id, user.id, updateData);
       if (!recording) {

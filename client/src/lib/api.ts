@@ -143,7 +143,7 @@ export const api = {
   getEntries: () =>
     apiCall<any[]>("/api/entries"),
 
-  updateEntry: (id: number, data: { title?: string; tags?: string[]; editedTranscription?: string }) =>
+  updateEntry: (id: number, data: { title?: string | null; tags?: string[] | null; editedTranscription?: string | null }) =>
     apiCall<any>(`/api/entries/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
