@@ -26,58 +26,23 @@ Extend the current Legacy application by adding mobile voice capture capabilitie
 
 ---
 
-## Tasks
+## Task Checklist
 
-### T001: Voice Recording
-Allow users to record audio directly from their mobile device.
+### Phase 1 — Audio Recording, Upload, Transcription Pipeline
 
-- **Details**:
+- [ ] **T001: Voice Recording**
   - One tap recording
   - Pause and resume recording
   - Visual recording indicator
   - Save or discard recordings
   - Each recording should create a new entry in the existing system
 
-### T002: Transcription
-Audio recordings must automatically generate transcripts.
-
-- **Details**:
+- [ ] **T002: Transcription**
   - Store both Raw transcript and Edited transcript
   - The raw transcript must always remain unchanged
   - Support either OpenAI Whisper API, existing transcription services, or Apple Speech Framework on iOS
 
-### T003: Transcript Editing
-Allow transcripts to be edited in the UI while preserving the original transcript.
-
-- **Details**:
-  - Each entry should contain: Audio file, Raw transcript, Edited transcript, Timestamp, Optional title, Optional tags
-
-### T004: Browsing
-- **Details**:
-  - Browse recorded memories
-  - Search transcripts
-  - Play back audio
-  - Edit transcripts
-
-### T005: Offline Capture
-Users must be able to record audio without internet connectivity.
-
-- **Details**:
-  - Store locally
-  - Sync automatically once connectivity returns
-
-### T006: Export and Backup
-Users must always have control of their data.
-
-- **Details**:
-  - Export capability for: Raw transcripts, Edited transcripts, Audio recordings
-  - Supported formats: TXT, Markdown, JSON, ZIP archive containing audio and transcripts
-  - Exports should support: Direct download, Apple Files, AirDrop, iCloud Drive, Email sharing
-
-### T007: API Extensions
-Add new endpoints to the existing API.
-
-- **Details**:
+- [ ] **T007: API Extensions**
   - POST /audio/upload
   - POST /transcription/process
   - GET /entries
@@ -94,66 +59,54 @@ Add new endpoints to the existing API.
     ```
   - Ensure compatibility with the existing authentication system
 
-### T008: Database Additions
-If these tables do not exist, add them.
+- [ ] **T008: Database Additions**
+  - Audio Files table (id, entry_id, file_path, created_at)
+  - Transcripts table (id, entry_id, raw_text, edited_text, created_at)
 
-- **Audio Files**:
+### Phase 2 — Transcript Editing, Search & Browsing
 
-  | Column | Type |
-  |--------|------|
-  | id | uuid |
-  | entry_id | uuid |
-  | file_path | text |
-  | created_at | timestamp |
+- [ ] **T003: Transcript Editing**
+  - Each entry should contain: Audio file, Raw transcript, Edited transcript, Timestamp, Optional title, Optional tags
 
-- **Transcripts**:
+- [ ] **T004: Browsing**
+  - Browse recorded memories
+  - Search transcripts
+  - Play back audio
+  - Edit transcripts
 
-  | Column | Type |
-  |--------|------|
-  | id | uuid |
-  | entry_id | uuid |
-  | raw_text | text |
-  | edited_text | text |
-  | created_at | timestamp |
+### Phase 3 — Offline Recording & Sync
 
-### T009: iOS Client Architecture
-The mobile client should integrate with the existing backend.
+- [ ] **T005: Offline Capture**
+  - Store locally
+  - Sync automatically once connectivity returns
 
-- **Details**:
+### Phase 4 — Export & Backup
+
+- [ ] **T006: Export and Backup**
+  - Export capability for: Raw transcripts, Edited transcripts, Audio recordings
+  - Supported formats: TXT, Markdown, JSON, ZIP archive containing audio and transcripts
+  - Exports should support: Direct download, Apple Files, AirDrop, iCloud Drive, Email sharing
+
+### Phase 5 — iOS Client, Apple Assets, Favicon
+
+- [ ] **T009: iOS Client Architecture**
   - Recommended stack: SwiftUI, MVVM architecture, REST API communication
   - Local Storage: Core Data or SQLite, Local file storage for audio recordings
   - Offline behavior: Record audio locally first, Sync automatically when internet becomes available
 
-### T010: Replace Default Replit Favicon
-- **Details**:
+- [ ] **T010: Replace Default Replit Favicon**
   - Create `/public/favicon.svg` with custom SVG
   - Add to HTML head: `<link rel="icon" type="image/svg+xml" href="/favicon.svg">`
 
-### T011: Apple Application Icons
-- **Details**:
+- [ ] **T011: Apple Application Icons**
   - Required sizes: 20x20, 29x29, 40x40, 60x60, 76x76, 83.5x83.5, 1024x1024
   - Icon generation script using `sharp`
 
-### T012: Splash Screen Assets
-- **Details**:
+- [ ] **T012: Splash Screen Assets**
   - iPhone SE – 640x1136
   - iPhone 14 – 1170x2532
   - iPhone Pro Max – 1290x2796
   - iPad – 2048x2732
-
----
-
-## Implementation Roadmap
-
-**Phase 1**: Audio recording, Audio upload, Transcription pipeline (T001, T002, T007, T008)
-
-**Phase 2**: Transcript editing, Search and browsing (T003, T004)
-
-**Phase 3**: Offline recording and sync (T005)
-
-**Phase 4**: Export and backup (T006)
-
-**Phase 5**: iOS client release, Apple assets, Favicon (T009, T010, T011, T012)
 
 ---
 
@@ -165,3 +118,13 @@ The system must guarantee:
 - Data portability
 - Offline capture
 - Reliable export
+
+---
+
+## Change Log
+
+| Date | Change | Tasks Affected |
+|------|--------|----------------|
+| 2026-03-08 | Initial plan created from uploaded feature extension document | All |
+| 2026-03-08 | Renamed from CR110 to CR001 | — |
+| 2026-03-08 | Added task checkboxes and change log | — |
