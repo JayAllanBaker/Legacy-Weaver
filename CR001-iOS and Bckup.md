@@ -89,24 +89,30 @@ Extend the current Legacy application by adding mobile voice capture capabilitie
 
 ### Phase 5 — iOS Client, Apple Assets, Favicon
 
-- [ ] **T009: iOS Client Architecture**
-  - Recommended stack: SwiftUI, MVVM architecture, REST API communication
-  - Local Storage: Core Data or SQLite, Local file storage for audio recordings
-  - Offline behavior: Record audio locally first, Sync automatically when internet becomes available
+- [x] **T009: iOS Client Architecture** ✅
+  - React Native/Expo mobile app (existing architecture extended, not SwiftUI)
+  - Added EntriesScreen: browse/search entries, raw/edited toggle, inline editing, audio playback
+  - Added ExportScreen: download TXT/Markdown/JSON/ZIP via iOS Share sheet (AirDrop, Files, etc.)
+  - Navigation: Dashboard header icons for Entries (📖), Export (📤), Settings (⚙️)
+  - API client: added getBaseUrl(), getToken() helpers for file download auth
+  - Offline behavior: existing offline queue (expo-file-system + SecureStore) + auto-sync
 
-- [ ] **T010: Replace Default Replit Favicon**
-  - Create `/public/favicon.svg` with custom SVG
-  - Add to HTML head: `<link rel="icon" type="image/svg+xml" href="/favicon.svg">`
+- [x] **T010: Replace Default Replit Favicon** ✅
+  - Created `/public/favicon.svg` — journal book with microphone badge in Legacy brand colors
+  - Updated HTML head: `<link rel="icon" type="image/svg+xml" href="/favicon.svg">`
+  - Added `<link rel="apple-touch-icon" href="/apple-touch-icon.png">`
 
-- [ ] **T011: Apple Application Icons**
-  - Required sizes: 20x20, 29x29, 40x40, 60x60, 76x76, 83.5x83.5, 1024x1024
-  - Icon generation script using `sharp`
+- [x] **T011: Apple Application Icons** ✅
+  - Generated sizes: 20, 29, 40, 60, 76, 83, 120, 152, 167, 180, 1024
+  - Output: `mobile/assets/icons/icon-{size}x{size}.png`
+  - Web apple-touch-icon: `client/public/apple-touch-icon.png` (180x180)
+  - Generation script: `scripts/generate-apple-assets.ts` using `sharp`
 
-- [ ] **T012: Splash Screen Assets**
-  - iPhone SE – 640x1136
-  - iPhone 14 – 1170x2532
-  - iPhone Pro Max – 1290x2796
-  - iPad – 2048x2732
+- [x] **T012: Splash Screen Assets** ✅
+  - iPhone SE – 640x1136: `mobile/assets/splash/splash-iphone-se.png`
+  - iPhone 14 – 1170x2532: `mobile/assets/splash/splash-iphone-14.png`
+  - iPhone Pro Max – 1290x2796: `mobile/assets/splash/splash-iphone-pro-max.png`
+  - iPad – 2048x2732: `mobile/assets/splash/splash-ipad.png`
 
 ---
 
@@ -148,3 +154,10 @@ The system must guarantee:
 | 2026-03-08 | Added /export page with download buttons for all formats (TXT raw/edited, Markdown raw/edited, JSON, ZIP, PDF), category grouping, download status indicators | T006 |
 | 2026-03-08 | Added Export nav link to dashboard header, registered /export route in App.tsx | T006 |
 | 2026-03-08 | Phase 4 complete — T006 implemented | Phase 4 |
+| 2026-03-08 | Implemented T009: Added EntriesScreen to mobile app — browse/search entries, raw/edited transcript toggle, inline title/transcription editing, audio playback via expo-av | T009 |
+| 2026-03-08 | Implemented T009: Added ExportScreen to mobile app — download TXT (raw/edited), Markdown, JSON, ZIP via expo-file-system + iOS Share sheet for AirDrop/Files/iCloud | T009 |
+| 2026-03-08 | Added Entries and Export navigation to mobile Dashboard header, registered screens in App.tsx navigator, added API client helpers (getBaseUrl, getToken) | T009 |
+| 2026-03-08 | Implemented T010: Created custom SVG favicon (journal book + mic badge in brand colors), updated HTML head with SVG favicon + apple-touch-icon links | T010 |
+| 2026-03-08 | Implemented T011: Generated Apple app icons at 11 sizes (20–1024px) using sharp, output to mobile/assets/icons/, plus apple-touch-icon.png for web | T011 |
+| 2026-03-08 | Implemented T012: Generated splash screen PNGs for iPhone SE, iPhone 14, iPhone Pro Max, iPad, output to mobile/assets/splash/ | T012 |
+| 2026-03-08 | Phase 5 complete — all tasks (T009, T010, T011, T012) implemented | Phase 5 |

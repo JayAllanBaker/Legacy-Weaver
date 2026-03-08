@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="12" fill="#FAF8F5"/>
+  <path d="M16 12C16 10.8954 16.8954 10 18 10H38C39.1046 10 40 10.8954 40 12V52C40 53.1046 39.1046 54 38 54H18C16.8954 54 16 53.1046 16 52V12Z" fill="#8B4513" opacity="0.9"/>
+  <path d="M20 12C20 10.8954 20.8954 10 22 10H42C43.1046 10 44 10.8954 44 12V52C44 53.1046 43.1046 54 42 54H22C20.8954 54 20 53.1046 20 52V12Z" fill="#F5E6D3"/>
+  <path d="M20 12C20 10.8954 20.8954 10 22 10H44C45.1046 10 46 10.8954 46 12V52C46 53.1046 45.1046 54 44 54H22C20.8954 54 20 53.1046 20 52V12Z" fill="#FFF8F0" stroke="#D4A574" stroke-width="1"/>
+  <line x1="26" y1="20" x2="40" y2="20" stroke="#8B4513" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/>
+  <line x1="26" y1="26" x2="38" y2="26" stroke="#8B4513" stroke-width="1.5" stroke-linecap="round" opacity="0.4"/>
+  <line x1="26" y1="32" x2="40" y2="32" stroke="#8B4513" stroke-width="1.5" stroke-linecap="round" opacity="0.4"/>
+  <line x1="26" y1="38" x2="36" y2="38" stroke="#8B4513" stroke-width="1.5" stroke-linecap="round" opacity="0.4"/>
+  <circle cx="48" cy="44" r="12" fill="#6B8E63" stroke="#FAF8F5" stroke-width="2"/>
+  <path d="M44 44C44 41.2 46 39 48 39C50 39 52 41.2 52 44" stroke="white" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+  <circle cx="48" cy="46" r="1.5" fill="white"/>
+  <path d="M48 47.5V50" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+</svg>

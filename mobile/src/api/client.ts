@@ -36,6 +36,14 @@ class APIClient {
     return this.user;
   }
 
+  getBaseUrl(): string {
+    return API_BASE_URL;
+  }
+
+  async getToken(): Promise<string | null> {
+    return this.token;
+  }
+
   private async request<T>(
     endpoint: string,
     options?: RequestInit

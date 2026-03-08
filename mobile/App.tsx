@@ -12,6 +12,8 @@ import ProfileSetupScreen from './src/screens/ProfileSetupScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
 import SessionScreen from './src/screens/SessionScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import EntriesScreen from './src/screens/EntriesScreen';
+import ExportScreen from './src/screens/ExportScreen';
 
 export type RootStackParamList = {
   Auth: undefined;
@@ -19,6 +21,8 @@ export type RootStackParamList = {
   Dashboard: undefined;
   Session: { weekId: number };
   Settings: undefined;
+  Entries: undefined;
+  Export: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -132,6 +136,18 @@ export default function App() {
             name="Settings"
             component={SettingsScreen}
             options={{ title: 'Settings' }}
+          />
+          
+          <Stack.Screen
+            name="Entries"
+            component={EntriesScreen}
+            options={{ title: 'My Entries' }}
+          />
+          
+          <Stack.Screen
+            name="Export"
+            component={ExportScreen}
+            options={{ title: 'Export & Backup' }}
           />
         </Stack.Navigator>
       </NavigationContainer>

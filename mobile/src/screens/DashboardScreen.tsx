@@ -77,12 +77,26 @@ export default function DashboardScreen({ navigation, onLogout }: Props) {
           </Text>
           <Text style={styles.subGreeting}>Continue your journey</Text>
         </View>
-        <TouchableOpacity
-          style={styles.settingsButton}
-          onPress={() => navigation.navigate('Settings')}
-        >
-          <Text style={styles.settingsIcon}>⚙️</Text>
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.settingsButton}
+            onPress={() => navigation.navigate('Entries')}
+          >
+            <Text style={styles.settingsIcon}>📖</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.settingsButton}
+            onPress={() => navigation.navigate('Export')}
+          >
+            <Text style={styles.settingsIcon}>📤</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.settingsButton}
+            onPress={() => navigation.navigate('Settings')}
+          >
+            <Text style={styles.settingsIcon}>⚙️</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View style={styles.progressCard}>
@@ -166,6 +180,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     marginTop: 4,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 4,
   },
   settingsButton: {
     padding: 8,

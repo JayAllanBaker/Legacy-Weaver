@@ -94,9 +94,26 @@ Preferred communication style: Simple, everyday language.
 - **Sync**: Auto-sync on connectivity change + 30s polling interval; never deletes unsynced recordings on transient failures
 - **UI**: SyncStatus component in dashboard/session headers shows offline/syncing/synced states with pending count
 
+### Mobile Screens (Phase 5 - CR001)
+- **AuthScreen**: Sign in/sign up with email/password
+- **ProfileSetupScreen**: 3-step profile wizard
+- **DashboardScreen**: 12-chapter journey overview with progress, nav to Entries/Export/Settings
+- **SessionScreen**: Audio recording with pause/resume, transcription, follow-up questions
+- **SettingsScreen**: AI provider configuration
+- **EntriesScreen**: Browse/search entries, raw/edited toggle, inline editing, audio playback with auth
+- **ExportScreen**: Download TXT/Markdown/JSON/ZIP via iOS Share sheet (AirDrop, Files, iCloud)
+
+### Apple Assets (Phase 5 - CR001)
+- **Favicon**: Custom SVG at `client/public/favicon.svg` (journal book + mic badge)
+- **Apple Touch Icon**: `client/public/apple-touch-icon.png` (180x180)
+- **App Icons**: `mobile/assets/icons/icon-{size}x{size}.png` — sizes 20–1024px
+- **Splash Screens**: `mobile/assets/splash/splash-{device}.png` — iPhone SE/14/Pro Max, iPad
+- **Generation Script**: `scripts/generate-apple-assets.ts` using `sharp`
+
 ### Mobile-Specific Dependencies
-- `expo-av` - Audio recording
+- `expo-av` - Audio recording and playback
 - `expo-secure-store` - Secure credential storage
-- `expo-file-system` - Local audio file persistence for offline queue
+- `expo-file-system` - Local audio file persistence for offline queue + export downloads
 - `@react-native-community/netinfo` - Connectivity detection for auto-sync
 - `expo-in-app-purchases` - Monetization capability
+- `sharp` - Apple asset generation (dev dependency)
