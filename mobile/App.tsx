@@ -4,7 +4,9 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { Alert } from 'react-native';
 import { api } from './src/api/client';
+import { startAutoSync, stopAutoSync } from './src/utils/sync-service';
 import AuthScreen from './src/screens/AuthScreen';
 import ProfileSetupScreen from './src/screens/ProfileSetupScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
@@ -28,6 +30,12 @@ export default function App() {
 
   useEffect(() => {
     initializeApp();
+    startAutoSync((result) => {
+      if (result.synced > 0) {
+        Alert.alert('Sync Complete', `${result.synced} recording${result.synced > 1 ? 's' : ''} synced successfully.`);
+      }
+    });
+    return () => stopAutoSync();
   }, []);
 
   const initializeApp = async () => {

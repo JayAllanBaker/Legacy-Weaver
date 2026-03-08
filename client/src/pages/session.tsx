@@ -10,6 +10,8 @@ import { api } from "@/lib/api";
 import { MediaUploader } from "@/components/media-uploader";
 import { toast } from "@/hooks/use-toast";
 import { Textarea } from "@/components/ui/textarea";
+import { SyncStatus } from "@/components/sync-status";
+import { queueRecording, isOnline } from "@/lib/offline-queue";
 
 interface SavedRecording {
   id: number;
@@ -204,6 +206,30 @@ export default function Session() {
       
       reader.onloadend = async () => {
         const base64Audio = (reader.result as string).split(',')[1];
+
+        if (!isOnline()) {
+          try {
+            await queueRecording({
+              audioBase64: base64Audio,
+              weekId,
+              promptIndex: currentPromptIndex,
+              promptText: week.prompts[currentPromptIndex],
+              duration: pendingDuration || recordingTime,
+              createdAt: new Date().toISOString(),
+              retryCount: 0,
+            });
+            setRecordings(prev => ({...prev, [currentPromptIndex]: true}));
+            setIsTranscribing(false);
+            toast({
+              title: "Saved Offline",
+              description: "Your recording will be transcribed and synced when you're back online.",
+            });
+          } catch (queueErr) {
+            setError("Failed to save recording offline. Please try again.");
+            setIsTranscribing(false);
+          }
+          return;
+        }
         
         const transcribeResult = await api.transcribe(base64Audio);
         
@@ -213,8 +239,26 @@ export default function Session() {
         }
 
         if (transcribeResult.error) {
-          setError(transcribeResult.error);
-          setIsTranscribing(false);
+          try {
+            await queueRecording({
+              audioBase64: base64Audio,
+              weekId,
+              promptIndex: currentPromptIndex,
+              promptText: week.prompts[currentPromptIndex],
+              duration: pendingDuration || recordingTime,
+              createdAt: new Date().toISOString(),
+              retryCount: 0,
+            });
+            setRecordings(prev => ({...prev, [currentPromptIndex]: true}));
+            setIsTranscribing(false);
+            toast({
+              title: "Saved Offline",
+              description: "Transcription failed, but your recording is saved locally. It will sync later.",
+            });
+          } catch {
+            setError(transcribeResult.error);
+            setIsTranscribing(false);
+          }
           return;
         }
 
@@ -223,7 +267,6 @@ export default function Session() {
           setRecordings(prev => ({...prev, [currentPromptIndex]: true}));
           setIsTranscribing(false);
 
-          // Always create a new recording (each recording is separate)
           try {
             const saveResult = await api.createRecording({
               weekId,
@@ -424,6 +467,7 @@ export default function Session() {
               <ChevronLeft className="h-5 w-5" />
             </Button>
           </Link>
+          <SyncStatus />
           <div>
             <span className="text-xs uppercase tracking-wider text-muted-foreground font-bold">Week {week.id}</span>
             <h2 className="text-sm font-bold font-display">{week.title}</h2>

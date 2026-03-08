@@ -8,6 +8,7 @@ import { CheckCircle2, Circle, Lock, ArrowRight, BookOpen, Settings, LogOut, Eye
 import { Button } from "@/components/ui/button";
 import { ShareDialog } from "@/components/share-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SyncStatus } from "@/components/sync-status";
 
 interface Profile {
   firstName: string;
@@ -126,6 +127,7 @@ export default function Dashboard() {
             </div>
           </Link>
           <div className="flex items-center gap-4 text-sm text-muted-foreground font-serif">
+            <SyncStatus />
             <Link href="/entries">
               <Button variant="ghost" size="sm" className="gap-2 text-primary hover:text-primary/80" data-testid="button-view-entries">
                 <Library className="h-4 w-4" /> Entries

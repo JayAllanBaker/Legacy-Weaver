@@ -76,7 +76,7 @@ Extend the current Legacy application by adding mobile voice capture capabilitie
 
 ### Phase 3 — Offline Recording & Sync
 
-- [ ] **T005: Offline Capture**
+- [x] **T005: Offline Capture** ✅
   - Store locally
   - Sync automatically once connectivity returns
 
@@ -139,3 +139,8 @@ The system must guarantee:
 | 2026-03-08 | Implemented T003/T004: New /entries page with full-text search across transcripts/titles/tags, week filtering, Raw/Edited transcript toggle, inline editing for title/tags/transcription, audio playback with progress bar, entry cards with metadata | T003, T004 |
 | 2026-03-08 | Added Entries nav link to dashboard header, registered /entries route in App.tsx | T003, T004 |
 | 2026-03-08 | Phase 2 complete — all tasks (T003, T004) implemented | Phase 2 |
+| 2026-03-08 | Implemented T005: Web offline queue using IndexedDB — recordings saved locally when offline or transcription fails, auto-syncs on reconnect with retry logic (max 3 retries) | T005 |
+| 2026-03-08 | Implemented T005: Mobile offline queue using expo-file-system + SecureStore — audio files persisted to documentDirectory, queued metadata in SecureStore, auto-sync via @react-native-community/netinfo connectivity listener | T005 |
+| 2026-03-08 | Added SyncStatus component to web dashboard and session headers — shows offline/syncing/synced/error states with pending count | T005 |
+| 2026-03-08 | Mobile auto-sync service starts on app launch, polls every 30s, syncs on connectivity change, alerts user on sync completion | T005 |
+| 2026-03-08 | Phase 3 complete — T005 implemented for both web and mobile | Phase 3 |

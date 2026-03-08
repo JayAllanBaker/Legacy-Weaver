@@ -83,7 +83,15 @@ Preferred communication style: Simple, everyday language.
 - `GET /api/entries` - List all entries with raw/edited transcription views
 - `PUT /api/entries/:id` - Update entry title, tags, edited transcription
 
+### Offline Support (Phase 3 - CR001)
+- **Web**: IndexedDB-based offline queue stores audio as base64 when offline or transcription fails
+- **Mobile**: expo-file-system persists audio files to documentDirectory, metadata queued in SecureStore
+- **Sync**: Auto-sync on connectivity change + 30s polling interval; never deletes unsynced recordings on transient failures
+- **UI**: SyncStatus component in dashboard/session headers shows offline/syncing/synced states with pending count
+
 ### Mobile-Specific Dependencies
 - `expo-av` - Audio recording
 - `expo-secure-store` - Secure credential storage
+- `expo-file-system` - Local audio file persistence for offline queue
+- `@react-native-community/netinfo` - Connectivity detection for auto-sync
 - `expo-in-app-purchases` - Monetization capability

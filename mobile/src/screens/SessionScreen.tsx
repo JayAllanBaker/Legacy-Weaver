@@ -14,6 +14,11 @@ import { Audio } from 'expo-av';
 import * as FileSystem from 'expo-file-system';
 import { RootStackParamList } from '../../App';
 import { api } from '../api/client';
+import {
+  queueRecording as queueOffline,
+  getPendingCount,
+  isOnline as checkOnline,
+} from '../utils/offline-queue';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Session'>;
 
@@ -159,6 +164,29 @@ export default function SessionScreen({ route, navigation }: Props) {
     if (!pendingAudioUri) return;
     setIsProcessing(true);
 
+    const online = await checkOnline();
+
+    if (!online) {
+      try {
+        await queueOffline(
+          pendingAudioUri,
+          weekId,
+          currentPromptIndex,
+          prompts[currentPromptIndex],
+          weekTheme,
+          pendingDuration
+        );
+        Alert.alert('Saved Offline', 'Your recording will be transcribed and synced when you are back online.');
+        setPendingAudioUri(null);
+        setPendingDuration(0);
+        setRecordingTime(0);
+      } catch {
+        Alert.alert('Error', 'Could not save recording offline.');
+      }
+      setIsProcessing(false);
+      return;
+    }
+
     try {
       const base64Audio = await FileSystem.readAsStringAsync(pendingAudioUri, {
         encoding: FileSystem.EncodingType.Base64,
@@ -187,12 +215,36 @@ export default function SessionScreen({ route, navigation }: Props) {
           setFollowUpQuestion(followUpResult.data.question);
         }
       } else {
-        Alert.alert('Transcription', transcribeResult.data?.error || 'Could not transcribe audio');
+        try {
+          await queueOffline(
+            pendingAudioUri,
+            weekId,
+            currentPromptIndex,
+            prompts[currentPromptIndex],
+            weekTheme,
+            pendingDuration
+          );
+          Alert.alert('Saved Offline', 'Transcription failed, but your recording is saved locally. It will sync later.');
+        } catch {
+          Alert.alert('Transcription', transcribeResult.data?.error || 'Could not transcribe audio');
+        }
       }
     } catch (error) {
-      Alert.alert('Error', 'Could not process recording. You can try saving again or discard.');
-      setIsProcessing(false);
-      return;
+      try {
+        await queueOffline(
+          pendingAudioUri,
+          weekId,
+          currentPromptIndex,
+          prompts[currentPromptIndex],
+          weekTheme,
+          pendingDuration
+        );
+        Alert.alert('Saved Offline', 'Network error occurred. Your recording is saved locally and will sync later.');
+      } catch {
+        Alert.alert('Error', 'Could not process recording. You can try saving again or discard.');
+        setIsProcessing(false);
+        return;
+      }
     }
     setIsProcessing(false);
     setPendingAudioUri(null);
