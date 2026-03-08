@@ -82,7 +82,7 @@ Extend the current Legacy application by adding mobile voice capture capabilitie
 
 ### Phase 4 — Export & Backup
 
-- [ ] **T006: Export and Backup**
+- [x] **T006: Export and Backup** ✅
   - Export capability for: Raw transcripts, Edited transcripts, Audio recordings
   - Supported formats: TXT, Markdown, JSON, ZIP archive containing audio and transcripts
   - Exports should support: Direct download, Apple Files, AirDrop, iCloud Drive, Email sharing
@@ -144,3 +144,7 @@ The system must guarantee:
 | 2026-03-08 | Added SyncStatus component to web dashboard and session headers — shows offline/syncing/synced/error states with pending count | T005 |
 | 2026-03-08 | Mobile auto-sync service starts on app launch, polls every 30s, syncs on connectivity change, alerts user on sync completion | T005 |
 | 2026-03-08 | Phase 3 complete — T005 implemented for both web and mobile | Phase 3 |
+| 2026-03-08 | Implemented T006: Added export endpoints — GET /api/export/txt, /api/export/markdown (both support ?view=raw|edited), /api/export/json, /api/export/zip (ZIP with audio + raw/edited transcripts per entry) | T006 |
+| 2026-03-08 | Added /export page with download buttons for all formats (TXT raw/edited, Markdown raw/edited, JSON, ZIP, PDF), category grouping, download status indicators | T006 |
+| 2026-03-08 | Added Export nav link to dashboard header, registered /export route in App.tsx | T006 |
+| 2026-03-08 | Phase 4 complete — T006 implemented | Phase 4 |

@@ -212,6 +212,42 @@ export const api = {
     }),
 
   // Export
+  downloadFile: async (url: string, fallbackName: string) => {
+    try {
+      const response = await fetch(url, { credentials: "include" });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({ error: "Download failed" }));
+        return { error: error.error || "Download failed" };
+      }
+      const blob = await response.blob();
+      const contentDisposition = response.headers.get("Content-Disposition");
+      const fileName = contentDisposition?.match(/filename="(.+)"/)?.[1] || fallbackName;
+      const objUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(objUrl);
+      return { data: { success: true } };
+    } catch {
+      return { error: "Download failed" };
+    }
+  },
+
+  downloadTXT: (view: "raw" | "edited" = "edited") =>
+    api.downloadFile(`/api/export/txt?view=${view}`, `Legacy_${view}.txt`),
+
+  downloadMarkdown: (view: "raw" | "edited" = "edited") =>
+    api.downloadFile(`/api/export/markdown?view=${view}`, `Legacy_${view}.md`),
+
+  downloadJSON: () =>
+    api.downloadFile("/api/export/json", "Legacy_export.json"),
+
+  downloadZIP: () =>
+    api.downloadFile("/api/export/zip", "Legacy_archive.zip"),
+
   downloadPDF: async () => {
     try {
       const response = await fetch("/api/export/pdf", {

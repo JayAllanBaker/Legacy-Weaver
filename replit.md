@@ -77,11 +77,16 @@ Preferred communication style: Simple, everyday language.
 - **Flow**: Record -> Save/Discard -> Transcribe -> Store raw + edited transcripts
 - **Schema**: `recordings` table stores `rawTranscription` (immutable) and `transcription` (editable)
 
-### API Endpoints (Phase 1 - CR001)
+### API Endpoints (CR001)
 - `POST /api/audio/upload` - Upload audio files (multipart form)
 - `POST /api/transcription/process` - Transcribe audio by recordingId or raw audioData
 - `GET /api/entries` - List all entries with raw/edited transcription views
 - `PUT /api/entries/:id` - Update entry title, tags, edited transcription
+- `GET /api/export/txt?view=raw|edited` - Export transcripts as plain text
+- `GET /api/export/markdown?view=raw|edited` - Export transcripts as Markdown
+- `GET /api/export/json` - Export all data as JSON
+- `GET /api/export/zip` - ZIP archive with audio files + raw/edited transcripts per entry
+- `GET /api/export/pdf` - Formatted PDF legacy book
 
 ### Offline Support (Phase 3 - CR001)
 - **Web**: IndexedDB-based offline queue stores audio as base64 when offline or transcription fails

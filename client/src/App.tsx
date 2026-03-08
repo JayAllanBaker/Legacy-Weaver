@@ -10,6 +10,7 @@ import Dashboard from "@/pages/dashboard";
 import Session from "@/pages/session";
 import LegacyView from "@/pages/legacy";
 import EntriesPage from "@/pages/entries";
+import ExportPage from "@/pages/export";
 import SettingsPage from "@/pages/settings";
 import NotFound from "@/pages/not-found";
 
@@ -22,6 +23,7 @@ function Router() {
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/session/:id" component={Session} />
       <Route path="/entries" component={EntriesPage} />
+      <Route path="/export" component={ExportPage} />
       <Route path="/legacy" component={LegacyView} />
       <Route path="/settings" component={SettingsPage} />
       <Route component={NotFound} />

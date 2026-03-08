@@ -8,6 +8,7 @@ import session from "express-session";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import PDFDocument from "pdfkit";
+import archiver from "archiver";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
@@ -817,6 +818,230 @@ export async function registerRoutes(
       res.json(recording);
     } catch (error) {
       res.status(500).json({ error: "Failed to update entry" });
+    }
+  });
+
+  // Export: TXT
+  app.get("/api/export/txt", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const view = (req.query.view as string) || "edited";
+      const [profile, recordings] = await Promise.all([
+        storage.getProfile(user.id),
+        storage.getAllRecordings(user.id),
+      ]);
+      const name = profile?.firstName || "My";
+
+      const lines: string[] = [];
+      lines.push(`${name}'s Legacy`);
+      lines.push(`Exported ${new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}`);
+      lines.push("=".repeat(60));
+      lines.push("");
+
+      const byWeek = new Map<number, typeof recordings>();
+      for (const r of recordings) {
+        const arr = byWeek.get(r.weekId) || [];
+        arr.push(r);
+        byWeek.set(r.weekId, arr);
+      }
+      for (const weekId of Array.from(byWeek.keys()).sort((a, b) => a - b)) {
+        const recs = byWeek.get(weekId)!;
+        lines.push(`Week ${weekId}`);
+        lines.push("-".repeat(40));
+        for (const r of recs) {
+          if (r.title) lines.push(`Title: ${r.title}`);
+          lines.push(`Prompt: ${r.promptText}`);
+          lines.push(`Date: ${new Date(r.createdAt!).toLocaleDateString()}`);
+          const text = view === "raw" ? (r.rawTranscription || r.transcription) : (r.transcription || r.rawTranscription);
+          lines.push("");
+          lines.push(text || "(No transcript)");
+          lines.push("");
+          if (r.tags && r.tags.length > 0) lines.push(`Tags: ${r.tags.join(", ")}`);
+          lines.push("");
+        }
+        lines.push("");
+      }
+
+      const content = lines.join("\n");
+      const fileName = `${name}_Legacy_${view}.txt`;
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+      res.send(content);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to export TXT" });
+    }
+  });
+
+  // Export: Markdown
+  app.get("/api/export/markdown", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const view = (req.query.view as string) || "edited";
+      const [profile, recordings] = await Promise.all([
+        storage.getProfile(user.id),
+        storage.getAllRecordings(user.id),
+      ]);
+      const name = profile?.firstName || "My";
+
+      const lines: string[] = [];
+      lines.push(`# ${name}'s Legacy`);
+      lines.push("");
+      lines.push(`*Exported ${new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}*`);
+      lines.push("");
+      lines.push("---");
+      lines.push("");
+
+      const byWeek = new Map<number, typeof recordings>();
+      for (const r of recordings) {
+        const arr = byWeek.get(r.weekId) || [];
+        arr.push(r);
+        byWeek.set(r.weekId, arr);
+      }
+      for (const weekId of Array.from(byWeek.keys()).sort((a, b) => a - b)) {
+        const recs = byWeek.get(weekId)!;
+        lines.push(`## Week ${weekId}`);
+        lines.push("");
+        for (const r of recs) {
+          const heading = r.title || r.promptText;
+          lines.push(`### ${heading}`);
+          lines.push("");
+          lines.push(`> ${r.promptText}`);
+          lines.push("");
+          lines.push(`*${new Date(r.createdAt!).toLocaleDateString()}*`);
+          lines.push("");
+          const text = view === "raw" ? (r.rawTranscription || r.transcription) : (r.transcription || r.rawTranscription);
+          lines.push(text || "(No transcript)");
+          lines.push("");
+          if (r.tags && r.tags.length > 0) {
+            lines.push(`**Tags:** ${r.tags.map(t => `\`${t}\``).join(", ")}`);
+            lines.push("");
+          }
+          lines.push("---");
+          lines.push("");
+        }
+      }
+
+      const content = lines.join("\n");
+      const fileName = `${name}_Legacy_${view}.md`;
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+      res.send(content);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to export Markdown" });
+    }
+  });
+
+  // Export: JSON
+  app.get("/api/export/json", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const [profile, recordings] = await Promise.all([
+        storage.getProfile(user.id),
+        storage.getAllRecordings(user.id),
+      ]);
+
+      const exportData = {
+        exportedAt: new Date().toISOString(),
+        profile: profile ? { firstName: profile.firstName, lastName: profile.lastName, nickname: profile.nickname } : null,
+        entries: recordings.map(r => ({
+          id: r.id,
+          weekId: r.weekId,
+          promptIndex: r.promptIndex,
+          promptText: r.promptText,
+          title: r.title,
+          tags: r.tags,
+          rawTranscription: r.rawTranscription,
+          editedTranscription: r.transcription,
+          enhancedNarrative: r.enhancedNarrative,
+          audioUrl: r.audioUrl,
+          duration: r.duration,
+          createdAt: r.createdAt,
+        })),
+      };
+
+      const name = profile?.firstName || "My";
+      const fileName = `${name}_Legacy_export.json`;
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+      res.json(exportData);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to export JSON" });
+    }
+  });
+
+  // Export: ZIP archive with audio and transcripts
+  app.get("/api/export/zip", requireAuth, async (req, res) => {
+    try {
+      const user = req.user as any;
+      const [profile, recordings] = await Promise.all([
+        storage.getProfile(user.id),
+        storage.getAllRecordings(user.id),
+      ]);
+      const name = profile?.firstName || "My";
+      const fileName = `${name}_Legacy_archive.zip`;
+
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+
+      const archive = archiver("zip", { zlib: { level: 5 } });
+      archive.on("error", (err: Error) => {
+        if (!res.headersSent) res.status(500).json({ error: "ZIP creation failed" });
+      });
+      archive.pipe(res);
+
+      const byWeek = new Map<number, typeof recordings>();
+      for (const r of recordings) {
+        const arr = byWeek.get(r.weekId) || [];
+        arr.push(r);
+        byWeek.set(r.weekId, arr);
+      }
+
+      let entryIndex = 0;
+      for (const weekId of Array.from(byWeek.keys()).sort((a, b) => a - b)) {
+        const recs = byWeek.get(weekId)!;
+        const weekDir = `week_${String(weekId).padStart(2, "0")}`;
+
+        for (const r of recs) {
+          entryIndex++;
+          const entryDir = `${weekDir}/entry_${String(entryIndex).padStart(3, "0")}`;
+
+          if (r.rawTranscription || r.transcription) {
+            const rawText = r.rawTranscription || r.transcription || "";
+            archive.append(rawText, { name: `${entryDir}/transcript_raw.txt` });
+          }
+
+          if (r.transcription) {
+            const editedLines = [
+              `# ${r.title || r.promptText}`,
+              "",
+              `> ${r.promptText}`,
+              "",
+              `*${new Date(r.createdAt!).toLocaleDateString()}*`,
+              "",
+              r.transcription,
+            ];
+            if (r.tags && r.tags.length > 0) {
+              editedLines.push("", `**Tags:** ${r.tags.join(", ")}`);
+            }
+            archive.append(editedLines.join("\n"), { name: `${entryDir}/transcript_edited.md` });
+          }
+
+          if (r.audioUrl) {
+            const audioFileName = path.basename(r.audioUrl);
+            const audioPath = path.join(audioUploadDir, audioFileName);
+            if (fs.existsSync(audioPath)) {
+              const ext = path.extname(audioFileName);
+              archive.file(audioPath, { name: `${entryDir}/audio${ext}` });
+            }
+          }
+        }
+      }
+
+      await archive.finalize();
+    } catch (error) {
+      if (!res.headersSent) {
+        res.status(500).json({ error: "Failed to create ZIP archive" });
+      }
     }
   });
 

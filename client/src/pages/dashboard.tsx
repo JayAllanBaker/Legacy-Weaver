@@ -4,7 +4,7 @@ import { weeks } from "@/lib/data";
 import { api } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { CheckCircle2, Circle, Lock, ArrowRight, BookOpen, Settings, LogOut, Eye, FastForward, Loader2, Library } from "lucide-react";
+import { CheckCircle2, Circle, Lock, ArrowRight, BookOpen, Settings, LogOut, Eye, FastForward, Loader2, Library, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ShareDialog } from "@/components/share-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -136,6 +136,11 @@ export default function Dashboard() {
             <Link href="/legacy">
               <Button variant="ghost" size="sm" className="gap-2 text-primary hover:text-primary/80" data-testid="button-view-legacy">
                 <Eye className="h-4 w-4" /> View Legacy
+              </Button>
+            </Link>
+            <Link href="/export">
+              <Button variant="ghost" size="sm" className="gap-2 text-primary hover:text-primary/80" data-testid="button-export">
+                <Download className="h-4 w-4" /> Export
               </Button>
             </Link>
             <ShareDialog />
