@@ -21,8 +21,7 @@ export class LLMService {
     settings: LLMSettings
   ): Promise<TranscriptionResult> {
     try {
-      // If new transcriptionApiKey exists, use new fields. Otherwise fall back to ALL legacy fields together.
-      const useNewConfig = !!settings.transcriptionApiKey;
+      const useNewConfig = !!(settings.transcriptionProvider || settings.transcriptionApiKey || settings.transcriptionEndpoint);
       
       const provider = useNewConfig 
         ? (settings.transcriptionProvider || "openai")
@@ -44,7 +43,11 @@ export class LLMService {
           error: "Anthropic doesn't support audio transcription. Please use OpenAI or Azure for transcription." 
         };
       } else if (provider === "custom" && endpoint) {
-        return await this.transcribeWithCustom(audioData, apiKey, endpoint);
+        return await this.transcribeWithCustom(
+          audioData, apiKey, endpoint,
+          settings.transcriptionModel,
+          settings.transcriptionCustomHeaders
+        );
       }
       
       return { text: "", error: "Invalid transcription provider configuration" };
@@ -79,8 +82,7 @@ Based on their response to the prompt: "${prompt}", ask ONE thoughtful follow-up
 
 Keep the question under 25 words. Be warm and curious, not interrogative.`;
 
-      // If new chatApiKey exists, use new fields. Otherwise fall back to ALL legacy fields together.
-      const useNewConfig = !!settings.chatApiKey;
+      const useNewConfig = !!(settings.chatProvider || settings.chatApiKey || settings.chatEndpoint);
       
       const provider = useNewConfig 
         ? (settings.chatProvider || "openai")
@@ -102,7 +104,10 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
       } else if (provider === "anthropic") {
         return await this.generateWithAnthropic(systemPrompt, transcription, apiKey, model);
       } else if (provider === "custom" && endpoint) {
-        return await this.generateWithCustom(systemPrompt, transcription, apiKey, endpoint, model);
+        return await this.generateWithCustom(
+          systemPrompt, transcription, apiKey, endpoint, model,
+          settings.chatCustomHeaders, settings.chatMaxTokens, settings.chatTemperature
+        );
       }
 
       return { question: "", error: "Invalid chat provider configuration" };
@@ -152,9 +157,50 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
   private async transcribeWithCustom(
     audioData: string | ArrayBuffer,
     apiKey: string | null | undefined,
-    endpoint: string | null | undefined
+    endpoint: string | null | undefined,
+    model?: string | null,
+    customHeaders?: Record<string, string> | null
   ): Promise<TranscriptionResult> {
-    return { text: "", error: "Custom transcription endpoint not yet implemented. Please use OpenAI or Azure." };
+    if (!endpoint) {
+      return { text: "", error: "Custom transcription endpoint not configured" };
+    }
+
+    try {
+      const formData = new FormData();
+      let audioBlob: Blob;
+
+      if (typeof audioData === "string") {
+        const base64Data = audioData.includes(",") ? audioData.split(",")[1] : audioData;
+        const buffer = Buffer.from(base64Data, "base64");
+        audioBlob = new Blob([buffer], { type: "audio/webm" });
+      } else {
+        audioBlob = new Blob([audioData], { type: "audio/webm" });
+      }
+
+      formData.append("file", audioBlob, "recording.webm");
+      if (model) formData.append("model", model);
+
+      const headers: Record<string, string> = {};
+      if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
+      if (customHeaders) Object.assign(headers, customHeaders);
+
+      const url = endpoint.replace(/\/+$/, "") + "/audio/transcriptions";
+      const response = await fetch(url, {
+        method: "POST",
+        headers,
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errText = await response.text().catch(() => "");
+        return { text: "", error: `Custom transcription endpoint returned ${response.status}: ${errText}` };
+      }
+
+      const result = await response.json();
+      return { text: result.text || result.transcript || "" };
+    } catch (error: any) {
+      return { text: "", error: error.message || "Custom transcription request failed" };
+    }
   }
 
   private async transcribeWithAzure(
@@ -368,23 +414,30 @@ Keep the question under 25 words. Be warm and curious, not interrogative.`;
     userMessage: string,
     apiKey: string | null | undefined,
     endpoint: string,
-    model: string
+    model: string,
+    customHeaders?: Record<string, string> | null,
+    maxTokens?: number | null,
+    temperature?: string | null
   ): Promise<FollowUpResult> {
     try {
-      const response = await fetch(endpoint, {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
+      if (customHeaders) Object.assign(headers, customHeaders);
+
+      const url = endpoint.replace(/\/+$/, "").endsWith("/chat/completions")
+        ? endpoint
+        : endpoint.replace(/\/+$/, "") + "/chat/completions";
+      const response = await fetch(url, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(apiKey ? { "Authorization": `Bearer ${apiKey}` } : {}),
-        },
+        headers,
         body: JSON.stringify({
           model: model || "default",
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userMessage },
           ],
-          max_tokens: 100,
-          temperature: 0.7,
+          max_tokens: maxTokens || 100,
+          temperature: temperature ? parseFloat(temperature) : 0.7,
         }),
       });
 
@@ -461,7 +514,7 @@ STYLE GUIDANCE:
 
 OUTPUT: Write ONLY the enhanced narrative. No titles, headers, explanations, or meta-commentary.`;
 
-      const useNewConfig = !!settings.chatApiKey;
+      const useNewConfig = !!(settings.chatProvider || settings.chatApiKey || settings.chatEndpoint);
       
       const provider = useNewConfig 
         ? (settings.chatProvider || "openai")
@@ -493,7 +546,10 @@ Now write this as a beautiful, flowing first-person memoir narrative. Write ONLY
       } else if (provider === "anthropic") {
         result = await this.generateWithAnthropicLong(systemPrompt, userMessage, apiKey, model);
       } else if (provider === "custom" && endpoint) {
-        result = await this.generateWithCustomLong(systemPrompt, userMessage, apiKey, endpoint, model);
+        result = await this.generateWithCustomLong(
+          systemPrompt, userMessage, apiKey, endpoint, model,
+          settings.chatCustomHeaders, settings.chatMaxTokens, settings.chatTemperature
+        );
       } else {
         return { narrative: "", error: "Invalid chat provider configuration" };
       }
@@ -647,23 +703,30 @@ Now write this as a beautiful, flowing first-person memoir narrative. Write ONLY
     userMessage: string,
     apiKey: string | null | undefined,
     endpoint: string,
-    model: string
+    model: string,
+    customHeaders?: Record<string, string> | null,
+    maxTokens?: number | null,
+    temperature?: string | null
   ): Promise<FollowUpResult> {
     try {
-      const response = await fetch(endpoint, {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
+      if (customHeaders) Object.assign(headers, customHeaders);
+
+      const url = endpoint.replace(/\/+$/, "").endsWith("/chat/completions")
+        ? endpoint
+        : endpoint.replace(/\/+$/, "") + "/chat/completions";
+      const response = await fetch(url, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(apiKey ? { "Authorization": `Bearer ${apiKey}` } : {}),
-        },
+        headers,
         body: JSON.stringify({
           model: model || "default",
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userMessage },
           ],
-          max_tokens: 4000,
-          temperature: 0.7,
+          max_tokens: maxTokens || 4000,
+          temperature: temperature ? parseFloat(temperature) : 0.7,
         }),
       });
 
@@ -705,8 +768,7 @@ Now write this as a beautiful, flowing first-person memoir narrative. Write ONLY
   }
 
   private async healthCheckChat(settings: LLMSettings, startTime: number): Promise<{ success: boolean; message: string; latency?: number }> {
-    // If new chatApiKey exists, use new fields. Otherwise fall back to ALL legacy fields together.
-    const useNewConfig = !!settings.chatApiKey;
+    const useNewConfig = !!(settings.chatProvider || settings.chatApiKey || settings.chatEndpoint);
     
     const provider = useNewConfig 
       ? (settings.chatProvider || "openai")
@@ -721,7 +783,7 @@ Now write this as a beautiful, flowing first-person memoir narrative. Write ONLY
       ? (settings.chatModel || "gpt-4o")
       : (settings.model || "gpt-4o");
 
-    if (!apiKey) {
+    if (!apiKey && provider !== "custom") {
       return { success: false, message: "Chat API key not configured" };
     }
 
@@ -819,8 +881,7 @@ Now write this as a beautiful, flowing first-person memoir narrative. Write ONLY
   }
 
   private async healthCheckTranscription(settings: LLMSettings, startTime: number): Promise<{ success: boolean; message: string; latency?: number }> {
-    // If new transcriptionApiKey exists, use new fields. Otherwise fall back to ALL legacy fields together.
-    const useNewConfig = !!settings.transcriptionApiKey;
+    const useNewConfig = !!(settings.transcriptionProvider || settings.transcriptionApiKey || settings.transcriptionEndpoint);
     
     const provider = useNewConfig 
       ? (settings.transcriptionProvider || "openai")
@@ -829,7 +890,7 @@ Now write this as a beautiful, flowing first-person memoir narrative. Write ONLY
     const endpoint = useNewConfig ? settings.transcriptionEndpoint : settings.customEndpoint;
     const deploymentName = useNewConfig ? settings.transcriptionDeploymentName : settings.azureWhisperDeploymentName;
 
-    if (!apiKey) {
+    if (!apiKey && provider !== "custom") {
       return { success: false, message: "Transcription API key not configured" };
     }
 

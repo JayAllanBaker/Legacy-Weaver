@@ -46,6 +46,13 @@ export default function SettingsPage() {
   const [transcriptionDeploymentName, setTranscriptionDeploymentName] = useState("");
   const [transcriptionApiVersion, setTranscriptionApiVersion] = useState("2024-12-01-preview");
   
+  // Custom endpoint advanced fields
+  const [chatCustomHeaders, setChatCustomHeaders] = useState("");
+  const [chatMaxTokens, setChatMaxTokens] = useState("");
+  const [chatTemperature, setChatTemperature] = useState("");
+  const [transcriptionModel, setTranscriptionModel] = useState("");
+  const [transcriptionCustomHeaders, setTranscriptionCustomHeaders] = useState("");
+  
   // Feature toggles
   const [autoTranscribe, setAutoTranscribe] = useState(true);
   const [aiInterviewer, setAiInterviewer] = useState(true);
@@ -124,6 +131,12 @@ export default function SettingsPage() {
         
         setAutoTranscribe(llmResult.data.autoTranscribe ?? true);
         setAiInterviewer(llmResult.data.aiInterviewer ?? true);
+        
+        setChatCustomHeaders(llmResult.data.chatCustomHeaders ? JSON.stringify(llmResult.data.chatCustomHeaders, null, 2) : "");
+        setChatMaxTokens(llmResult.data.chatMaxTokens ? String(llmResult.data.chatMaxTokens) : "");
+        setChatTemperature(llmResult.data.chatTemperature || "");
+        setTranscriptionModel(llmResult.data.transcriptionModel || "");
+        setTranscriptionCustomHeaders(llmResult.data.transcriptionCustomHeaders ? JSON.stringify(llmResult.data.transcriptionCustomHeaders, null, 2) : "");
       }
 
       if (profileResult.data) {
@@ -152,6 +165,23 @@ export default function SettingsPage() {
   const handleSaveAI = async () => {
     setIsSaving(true);
     try {
+      let parsedChatHeaders: Record<string, string> | undefined;
+      let parsedTranscriptionHeaders: Record<string, string> | undefined;
+      try {
+        parsedChatHeaders = chatCustomHeaders.trim() ? JSON.parse(chatCustomHeaders) : undefined;
+      } catch {
+        toast({ title: "Error", description: "Chat custom headers must be valid JSON.", variant: "destructive" });
+        setIsSaving(false);
+        return;
+      }
+      try {
+        parsedTranscriptionHeaders = transcriptionCustomHeaders.trim() ? JSON.parse(transcriptionCustomHeaders) : undefined;
+      } catch {
+        toast({ title: "Error", description: "Transcription custom headers must be valid JSON.", variant: "destructive" });
+        setIsSaving(false);
+        return;
+      }
+
       const result = await api.saveLLMSettings({
         chatProvider,
         chatModel,
@@ -159,11 +189,16 @@ export default function SettingsPage() {
         chatEndpoint: chatProvider === "azure" ? cleanAzureEndpoint(chatEndpoint) : chatEndpoint,
         chatDeploymentName,
         chatApiVersion,
+        chatCustomHeaders: parsedChatHeaders,
+        chatMaxTokens: chatMaxTokens ? parseInt(chatMaxTokens, 10) : null,
+        chatTemperature: chatTemperature || null,
         transcriptionProvider,
+        transcriptionModel: transcriptionModel || null,
         transcriptionApiKey: transcriptionApiKey.includes("*") ? undefined : transcriptionApiKey,
         transcriptionEndpoint: transcriptionProvider === "azure" ? cleanAzureEndpoint(transcriptionEndpoint) : transcriptionEndpoint,
         transcriptionDeploymentName,
         transcriptionApiVersion,
+        transcriptionCustomHeaders: parsedTranscriptionHeaders,
         autoTranscribe,
         aiInterviewer,
       });
@@ -484,8 +519,34 @@ export default function SettingsPage() {
               onChange={(e) => setEndpoint(e.target.value)}
               data-testid={`input-${type}-endpoint`}
             />
-            <p className="text-xs text-muted-foreground">The base URL for your compatible API</p>
+            <p className="text-xs text-muted-foreground">
+              The base URL for your OpenAI-compatible API (e.g., Ollama, LM Studio, vLLM, text-generation-webui)
+            </p>
           </div>
+          {type === "chat" && setModel && (
+            <div className="space-y-2">
+              <Label>Model Name</Label>
+              <Input 
+                placeholder="llama3, mistral, gemma2, etc." 
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                data-testid="input-chat-custom-model"
+              />
+              <p className="text-xs text-muted-foreground">The model identifier your endpoint expects</p>
+            </div>
+          )}
+          {type === "transcription" && (
+            <div className="space-y-2">
+              <Label>Transcription Model (optional)</Label>
+              <Input 
+                placeholder="whisper-large-v3, faster-whisper, etc." 
+                value={transcriptionModel}
+                onChange={(e) => setTranscriptionModel(e.target.value)}
+                data-testid="input-transcription-custom-model"
+              />
+              <p className="text-xs text-muted-foreground">Model name for your transcription service</p>
+            </div>
+          )}
           <div className="space-y-2">
             <Label>API Key (optional)</Label>
             <div className="relative">
@@ -500,6 +561,57 @@ export default function SettingsPage() {
               />
             </div>
           </div>
+          {type === "chat" && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Max Tokens (optional)</Label>
+                  <Input 
+                    type="number"
+                    placeholder="4096" 
+                    value={chatMaxTokens}
+                    onChange={(e) => setChatMaxTokens(e.target.value)}
+                    data-testid="input-chat-maxTokens"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Temperature (optional)</Label>
+                  <Input 
+                    placeholder="0.7" 
+                    value={chatTemperature}
+                    onChange={(e) => setChatTemperature(e.target.value)}
+                    data-testid="input-chat-temperature"
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Custom Headers (optional, JSON)</Label>
+                <Textarea 
+                  placeholder={'{\n  "X-Custom-Header": "value"\n}'}
+                  value={chatCustomHeaders}
+                  onChange={(e) => setChatCustomHeaders(e.target.value)}
+                  rows={3}
+                  className="font-mono text-sm"
+                  data-testid="input-chat-customHeaders"
+                />
+                <p className="text-xs text-muted-foreground">Additional HTTP headers sent with each request</p>
+              </div>
+            </>
+          )}
+          {type === "transcription" && (
+            <div className="space-y-2">
+              <Label>Custom Headers (optional, JSON)</Label>
+              <Textarea 
+                placeholder={'{\n  "X-Custom-Header": "value"\n}'}
+                value={transcriptionCustomHeaders}
+                onChange={(e) => setTranscriptionCustomHeaders(e.target.value)}
+                rows={3}
+                className="font-mono text-sm"
+                data-testid="input-transcription-customHeaders"
+              />
+              <p className="text-xs text-muted-foreground">Additional HTTP headers sent with each request</p>
+            </div>
+          )}
         </>
       )}
     </div>

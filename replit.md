@@ -40,9 +40,11 @@ Preferred communication style: Simple, everyday language.
 - **Key Tables**: users, profiles, llmSettings, weekProgress, recordings, media, familyMembers, comments
 
 ### AI/LLM Integration
-- **Providers Supported**: OpenAI, Azure OpenAI, Anthropic, Custom endpoints
-- **Features**: Audio transcription (Whisper API), AI-powered follow-up question generation
-- **Configuration**: User-configurable API keys and model selection stored in database
+- **Providers Supported**: OpenAI, Azure OpenAI, Anthropic, Custom/Local endpoints (Ollama, LM Studio, vLLM, etc.)
+- **Features**: Audio transcription (Whisper API), AI-powered follow-up question generation, narrative enhancement
+- **Configuration**: User-configurable API keys, model selection, custom headers, max tokens, temperature stored in database
+- **Custom Endpoints**: Base URL auto-appends `/chat/completions` for chat and `/audio/transcriptions` for transcription
+- **Security**: API keys never included in exports; sensitive custom headers redacted in backups
 
 ### Build System
 - **Client Build**: Vite outputs to `dist/public`

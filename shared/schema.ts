@@ -59,13 +59,18 @@ export const llmSettings = pgTable("llm_settings", {
   chatEndpoint: text("chat_endpoint"),
   chatDeploymentName: text("chat_deployment_name"),
   chatApiVersion: text("chat_api_version").default("2024-12-01-preview"),
+  chatCustomHeaders: jsonb("chat_custom_headers").$type<Record<string, string>>(),
+  chatMaxTokens: integer("chat_max_tokens"),
+  chatTemperature: text("chat_temperature"),
   
   // Transcription settings (for Whisper/STT)
   transcriptionProvider: text("transcription_provider").notNull().default("openai"),
+  transcriptionModel: text("transcription_model"),
   transcriptionApiKey: text("transcription_api_key"),
   transcriptionEndpoint: text("transcription_endpoint"),
   transcriptionDeploymentName: text("transcription_deployment_name"),
   transcriptionApiVersion: text("transcription_api_version").default("2024-12-01-preview"),
+  transcriptionCustomHeaders: jsonb("transcription_custom_headers").$type<Record<string, string>>(),
   
   // Feature toggles
   autoTranscribe: boolean("auto_transcribe").notNull().default(true),

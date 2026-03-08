@@ -935,14 +935,58 @@ export async function registerRoutes(
   app.get("/api/export/json", requireAuth, async (req, res) => {
     try {
       const user = req.user as any;
-      const [profile, recordings] = await Promise.all([
+      const [profile, recordings, llmSettingsData] = await Promise.all([
         storage.getProfile(user.id),
         storage.getAllRecordings(user.id),
+        storage.getLLMSettings(user.id),
       ]);
+
+      const sensitiveHeaderKeys = ["authorization", "x-api-key", "api-key", "x-auth-token", "cookie", "proxy-authorization"];
+      const redactHeaders = (headers: Record<string, string> | null | undefined) => {
+        if (!headers) return undefined;
+        const redacted: Record<string, string> = {};
+        for (const [key, value] of Object.entries(headers)) {
+          redacted[key] = sensitiveHeaderKeys.includes(key.toLowerCase()) ? "[REDACTED]" : value;
+        }
+        return redacted;
+      };
+
+      const sanitizedLLMSettings = llmSettingsData ? {
+        chatProvider: llmSettingsData.chatProvider,
+        chatModel: llmSettingsData.chatModel,
+        chatEndpoint: llmSettingsData.chatEndpoint,
+        chatDeploymentName: llmSettingsData.chatDeploymentName,
+        chatApiVersion: llmSettingsData.chatApiVersion,
+        chatCustomHeaders: redactHeaders(llmSettingsData.chatCustomHeaders),
+        chatMaxTokens: llmSettingsData.chatMaxTokens,
+        chatTemperature: llmSettingsData.chatTemperature,
+        transcriptionProvider: llmSettingsData.transcriptionProvider,
+        transcriptionModel: llmSettingsData.transcriptionModel,
+        transcriptionEndpoint: llmSettingsData.transcriptionEndpoint,
+        transcriptionDeploymentName: llmSettingsData.transcriptionDeploymentName,
+        transcriptionApiVersion: llmSettingsData.transcriptionApiVersion,
+        transcriptionCustomHeaders: redactHeaders(llmSettingsData.transcriptionCustomHeaders),
+        autoTranscribe: llmSettingsData.autoTranscribe,
+        aiInterviewer: llmSettingsData.aiInterviewer,
+      } : null;
 
       const exportData = {
         exportedAt: new Date().toISOString(),
-        profile: profile ? { firstName: profile.firstName, lastName: profile.lastName, nickname: profile.nickname } : null,
+        profile: profile ? {
+          firstName: profile.firstName,
+          lastName: profile.lastName,
+          nickname: profile.nickname,
+          dateOfBirth: profile.dateOfBirth,
+          placeOfBirth: profile.placeOfBirth,
+          spouseName: profile.spouseName,
+          anniversary: profile.anniversary,
+          children: profile.children,
+          writingGoal: profile.writingGoal,
+          focusTopics: profile.focusTopics,
+          tone: profile.tone,
+          enhancementPrompt: profile.enhancementPrompt,
+        } : null,
+        llmSettings: sanitizedLLMSettings,
         entries: recordings.map(r => ({
           id: r.id,
           weekId: r.weekId,
@@ -973,9 +1017,10 @@ export async function registerRoutes(
   app.get("/api/export/zip", requireAuth, async (req, res) => {
     try {
       const user = req.user as any;
-      const [profile, recordings] = await Promise.all([
+      const [profile, recordings, llmSettingsData] = await Promise.all([
         storage.getProfile(user.id),
         storage.getAllRecordings(user.id),
+        storage.getLLMSettings(user.id),
       ]);
       const name = profile?.firstName || "My";
       const fileName = `${name}_Legacy_archive.zip`;
@@ -988,6 +1033,54 @@ export async function registerRoutes(
         if (!res.headersSent) res.status(500).json({ error: "ZIP creation failed" });
       });
       archive.pipe(res);
+
+      const configExport: Record<string, any> = {};
+      if (profile) {
+        configExport.profile = {
+          firstName: profile.firstName,
+          lastName: profile.lastName,
+          nickname: profile.nickname,
+          dateOfBirth: profile.dateOfBirth,
+          placeOfBirth: profile.placeOfBirth,
+          spouseName: profile.spouseName,
+          anniversary: profile.anniversary,
+          children: profile.children,
+          writingGoal: profile.writingGoal,
+          focusTopics: profile.focusTopics,
+          tone: profile.tone,
+          enhancementPrompt: profile.enhancementPrompt,
+        };
+      }
+      if (llmSettingsData) {
+        const sensitiveKeys = ["authorization", "x-api-key", "api-key", "x-auth-token", "cookie", "proxy-authorization"];
+        const redact = (h: Record<string, string> | null | undefined) => {
+          if (!h) return undefined;
+          const r: Record<string, string> = {};
+          for (const [k, v] of Object.entries(h)) r[k] = sensitiveKeys.includes(k.toLowerCase()) ? "[REDACTED]" : v;
+          return r;
+        };
+        configExport.llmSettings = {
+          chatProvider: llmSettingsData.chatProvider,
+          chatModel: llmSettingsData.chatModel,
+          chatEndpoint: llmSettingsData.chatEndpoint,
+          chatDeploymentName: llmSettingsData.chatDeploymentName,
+          chatApiVersion: llmSettingsData.chatApiVersion,
+          chatCustomHeaders: redact(llmSettingsData.chatCustomHeaders),
+          chatMaxTokens: llmSettingsData.chatMaxTokens,
+          chatTemperature: llmSettingsData.chatTemperature,
+          transcriptionProvider: llmSettingsData.transcriptionProvider,
+          transcriptionModel: llmSettingsData.transcriptionModel,
+          transcriptionEndpoint: llmSettingsData.transcriptionEndpoint,
+          transcriptionDeploymentName: llmSettingsData.transcriptionDeploymentName,
+          transcriptionApiVersion: llmSettingsData.transcriptionApiVersion,
+          transcriptionCustomHeaders: redact(llmSettingsData.transcriptionCustomHeaders),
+          autoTranscribe: llmSettingsData.autoTranscribe,
+          aiInterviewer: llmSettingsData.aiInterviewer,
+        };
+      }
+      if (Object.keys(configExport).length > 0) {
+        archive.append(JSON.stringify(configExport, null, 2), { name: "config.json" });
+      }
 
       const byWeek = new Map<number, typeof recordings>();
       for (const r of recordings) {
